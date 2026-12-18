@@ -1,0 +1,48 @@
+#root { position: fixed; inset: 0; opacity: 0; transition: opacity 0.12s var(--ease); }
+#root.open { opacity: 1; }
+#panel { position: absolute; inset: 0; border-radius: 30px; z-index: 1; }
+#cards { position: absolute; inset: 0; z-index: 2; }
+.card {
+  position: absolute;
+  border-radius: 20px;
+  transition: background 0.12s, box-shadow 0.12s;
+}
+.card.sel {
+  background: var(--hl2);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+body.light .card.sel { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45); }
+.shot {
+  position: absolute;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.big {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 212px;
+  height: 132px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--hl);
+}
+.big img { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.3)); }
+.cap {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 12px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-shadow: var(--shadow);
+}
+.cap img { width: 18px; height: 18px; object-fit: contain; flex: none; }
+.cap span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

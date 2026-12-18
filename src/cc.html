@@ -1,0 +1,136 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Panels Control Center</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/cc.css">
+</head>
+<body>
+  <div id="root">
+    <canvas id="glass"></canvas>
+
+    <!-- Quick settings -->
+    <div class="view" id="v-main">
+      <div class="row2">
+        <div class="tile conn" id="wifiT" data-glass>
+          <button class="circ" id="wifiI" title="Wi-Fi on or off"></button>
+          <button class="tx go" id="wifiGo"><span class="t" id="wifiN">Wi-Fi</span><span class="s" id="wifiS">Off</span></button>
+        </div>
+        <div class="tile conn" id="btT" data-glass>
+          <button class="circ" id="btI" title="Bluetooth on or off"></button>
+          <button class="tx go" id="btGo"><span class="t">Bluetooth</span><span class="s" id="btS">Off</span></button>
+        </div>
+      </div>
+      <div class="row2">
+        <button class="tile conn" id="darkT" data-glass>
+          <span class="circ" id="darkI"></span>
+          <span class="tx"><span class="t">Dark mode</span><span class="s" id="darkS">Off</span></span>
+        </button>
+        <button class="tile conn" id="batT" data-glass>
+          <span class="circ" id="batI"></span>
+          <span class="tx"><span class="t" id="batP">--</span><span class="s" id="batS">Battery</span></span>
+        </button>
+      </div>
+
+      <div class="tile media" id="mediaT" data-glass hidden>
+        <img class="art" id="art" alt="">
+        <span class="tx"><span class="t" id="mTitle"></span><span class="s" id="mArtist"></span></span>
+        <span class="ctl">
+          <button class="mb" id="mPrev"></button>
+          <button class="mb big" id="mPlay"></button>
+          <button class="mb" id="mNext"></button>
+        </span>
+      </div>
+
+      <div class="tile sl" data-glass>
+        <span class="lbl">Sound</span>
+        <div class="slider" id="volS"><div class="fill"></div><span class="sico" id="volI"></span></div>
+      </div>
+
+      <div class="tile sl" id="briT" data-glass>
+        <span class="lbl">Display</span>
+        <div class="slider" id="briS"><div class="fill"></div><span class="sico" id="briI"></span></div>
+      </div>
+
+      <div class="tile wall" data-glass>
+        <div class="wh"><span class="lbl">Wallpaper</span><button class="fb mini" id="wallMore">More...</button></div>
+        <div class="thumbs" id="thumbs"></div>
+      </div>
+
+      <div class="tile power" data-glass>
+        <button class="pw" data-op="lock"><span class="pc" id="pLock"></span><span>Lock</span></button>
+        <button class="pw" data-op="sleep"><span class="pc" id="pSleep"></span><span>Sleep</span></button>
+        <button class="pw" data-op="restart"><span class="pc" id="pRestart"></span><span>Restart</span></button>
+        <button class="pw" data-op="shutdown"><span class="pc" id="pShut"></span><span>Shut down</span></button>
+      </div>
+
+      <div class="tile foot" data-glass>
+        <button class="fb" id="panB"><span class="fi" id="panI"></span>Panels settings</button>
+        <span class="grow"></span>
+        <button class="fb" id="setB">Windows Settings</button>
+      </div>
+    </div>
+
+    <!-- Calendar (from the clock) -->
+    <div class="view" id="v-cal" hidden>
+      <div class="tile cal" data-glass>
+        <div class="now"><span class="time" id="calTime"></span><span class="date" id="calDate"></span></div>
+        <div class="mh">
+          <span class="mt" id="calMonth"></span>
+          <span class="grow"></span>
+          <button class="nav" id="calPrev"></button>
+          <button class="nav today" id="calToday">Today</button>
+          <button class="nav" id="calNext"></button>
+        </div>
+        <div class="days" id="calDays"></div>
+        <div class="grid" id="calGrid"></div>
+      </div>
+      <div class="tile foot" data-glass>
+        <button class="fb" id="calSet">Date and time settings</button>
+        <span class="grow"></span>
+        <button class="fb" id="calQuick">Quick settings</button>
+      </div>
+    </div>
+
+    <!-- Wi-Fi networks -->
+    <div class="view" id="v-wifi" hidden>
+      <div class="tile list" data-glass>
+        <div class="lh">
+          <button class="nav" id="wBack"></button>
+          <span class="mt">Wi-Fi</span>
+          <span class="grow"></span>
+          <button class="sw" id="wSw" title="Wi-Fi on or off"><i></i></button>
+        </div>
+        <div class="nets" id="nets"></div>
+        <div class="lf"><button class="fb" id="wSet">More Wi-Fi settings</button></div>
+      </div>
+    </div>
+
+    <!-- Panels' own settings -->
+    <div class="view" id="v-settings" hidden>
+      <div class="tile list" data-glass>
+        <div class="lh">
+          <button class="nav" id="sBack"></button>
+          <span class="mt">Panels settings</span>
+        </div>
+        <div class="opts">
+          <button class="opt" id="optStart"><span><b>Windows key opens Panels Start</b><i>Win+S opens search, Win+A this panel</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optAltTab"><span><b>Panels Alt+Tab</b><i>Switch windows with live previews</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optVol"><span><b>Volume pop-up</b><i>When you press the volume keys</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optTray"><span><b>App icons in the top bar</b><i>Discord, Steam and other tray icons</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optDock"><span><b>Hide the Dock automatically</b><i>When an app reaches under it</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optBar"><span><b>Hide the top bar automatically</b><i>When an app reaches under it</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optDesk"><span><b>Glass desktop</b><i>Your desktop files on glass cards</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="optTb"><span><b>Show the Windows taskbar</b><i>Panels hides it while it runs</i></span><span class="sw small"><i></i></span></button>
+          <button class="opt" id="autoB"><span><b>Start Panels with Windows</b><i>When you sign in</i></span><span class="sw small" id="autoW"><i></i></span></button>
+        </div>
+        <div class="lf">
+          <button class="fb" id="quitB">Quit Panels</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="js/cc.js"></script>
+</body>
+</html>

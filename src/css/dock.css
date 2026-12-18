@@ -1,0 +1,132 @@
+#wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  display: flex;
+  justify-content: center;
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.5s var(--spring);
+}
+/* Auto-hide: the Dock slides down off the screen edge. */
+body.away #wrap { transform: translateY(calc(100% + 14px)); transition: transform 0.32s var(--ease); }
+body.away .bub { opacity: 0 !important; }
+#dock {
+  pointer-events: auto;
+  height: 60px;
+  padding: 0 7px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+}
+#items {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.slot {
+  position: relative;
+  width: calc(52px * var(--u, 1));
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: width 0.42s var(--spring), opacity 0.25s, transform 0.32s var(--spring);
+}
+.slot.dragging { z-index: 5; transition: none; }
+.slot.dragging .item > img { transform: translateY(-6px) scale(1.12); filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35)); }
+body.dragging .item:hover .bub { opacity: 0; }
+body.settling .slot { transition: none !important; }
+.slot.drop .lic { transform: translateY(-6px) scale(1.18); background: rgba(255, 255, 255, 0.4); }
+.slot.in, .slot.out { width: 0; opacity: 0; }
+.slot.out { pointer-events: none; transition-timing-function: var(--ease); }
+.slot.sep { width: 15px; }
+.slot.sep::before {
+  content: "";
+  width: 1px;
+  height: 34px;
+  border-radius: 1px;
+  background: var(--hl2);
+}
+.slot.sep.in, .slot.sep.out { width: 0; }
+
+.item {
+  position: relative;
+  width: calc(46px * var(--u, 1));
+  height: calc(46px * var(--u, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.item > img, .item > .lic {
+  position: relative;
+  z-index: 1;
+  width: calc(44px * var(--u, 1));
+  height: calc(44px * var(--u, 1));
+  object-fit: contain;
+  transition: transform 0.38s var(--spring), filter 0.3s;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+}
+.slot.in .item > img, .slot.out .item > img { transform: scale(0.4); }
+.item:hover > img, .item:hover > .lic { transform: translateY(-4px) scale(1.08); }
+.item:active > img, .item:active > .lic { transform: translateY(-1px) scale(0.9); transition-duration: 0.1s; }
+
+/* The liquid droplet that swells out of the dock under the hovered icon. */
+.bub {
+  position: absolute;
+  z-index: 0;
+  left: -4px;
+  right: -4px;
+  top: -12px;
+  bottom: 6px;
+  border-radius: 19px;
+  opacity: 0;
+  transform: translateY(8px) scale(0.5);
+  transition: transform 0.45s var(--spring), opacity 0.2s;
+  pointer-events: none;
+}
+.item:hover .bub { opacity: 1; transform: none; }
+.item:active .bub { transform: scale(1.04, 0.9) translateY(3px); transition-duration: 0.12s; }
+
+.lic {
+  width: calc(40px * var(--u, 1)) !important;
+  height: calc(40px * var(--u, 1)) !important;
+  padding: calc(10px * var(--u, 1));
+  border-radius: 13px;
+  color: var(--fg);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.45), 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+body.light .lic {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.3));
+}
+
+.dot {
+  position: absolute;
+  z-index: 1;
+  bottom: -5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--fg);
+  opacity: 0;
+  transform: scale(0.3);
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.6);
+  transition: opacity 0.25s, transform 0.35s var(--spring), width 0.35s var(--spring), margin 0.35s var(--spring);
+}
+.slot.running .dot { opacity: 0.75; transform: none; }
+.slot.active .dot { opacity: 1; width: 14px; margin-left: -7px; }
+
+.slot.launching .item > img { animation: hop 0.85s var(--ease) infinite; }
+@keyframes hop {
+  0% { transform: translateY(0); }
+  32% { transform: translateY(-11px) scale(1.04, 0.97); }
+  58% { transform: translateY(0) scale(1.06, 0.9); }
+  74% { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+.slot.minimized .item > img { opacity: 0.82; }

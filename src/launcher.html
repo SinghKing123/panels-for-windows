@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Panels Search</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/launcher.css">
+</head>
+<body>
+  <div id="root">
+    <canvas id="glass"></canvas>
+    <div id="panel" data-glass>
+      <div class="search">
+        <span class="sic" id="sic"></span>
+        <input id="q" placeholder="Search apps, files, settings and the web" autocomplete="off" spellcheck="false">
+        <span class="kbd">esc</span>
+      </div>
+      <div id="body">
+        <div id="grid"></div>
+        <div id="list"></div>
+      </div>
+      <div id="start">
+        <div id="home">
+          <div class="sec-h"><span>Pinned</span><button class="chip" id="allB">All apps<span class="cv" id="allI"></span></button></div>
+          <div id="pinned"></div>
+          <div class="sec-h"><span>Recent</span><button class="chip" id="docsB">Documents<span class="cv" id="docsI"></span></button></div>
+          <div id="recent"></div>
+        </div>
+        <div id="all" hidden>
+          <div class="sec-h"><span>All apps</span><button class="chip" id="backB"><span class="cv l" id="backI"></span>Back</button></div>
+          <div id="allList"></div>
+        </div>
+        <div class="foot">
+          <div class="me"><span class="av" id="av"></span><span class="un" id="uname"></span></div>
+          <span class="grow"></span>
+          <button class="fbtn" id="fFiles" title="File Explorer"></button>
+          <button class="fbtn" id="fSet" title="Settings"></button>
+          <button class="fbtn" id="fPow" title="Power"></button>
+          <div id="powMenu" hidden>
+            <button class="pm" data-op="lock"><span class="pmi" id="pmLock"></span>Lock</button>
+            <button class="pm" data-op="sleep"><span class="pmi" id="pmSleep"></span>Sleep</button>
+            <button class="pm" data-op="signout"><span class="pmi" id="pmOut"></span>Sign out</button>
+            <button class="pm" data-op="restart"><span class="pmi" id="pmRestart"></span>Restart</button>
+            <button class="pm" data-op="shutdown"><span class="pmi" id="pmShut"></span>Shut down</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="js/launcher.js"></script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+:root {
+  color-scheme: dark;
+  --fg: #ffffff;
+  --fg2: rgba(255, 255, 255, 0.68);
+  --hl: rgba(255, 255, 255, 0.14);
+  --hl2: rgba(255, 255, 255, 0.22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --accent: #4aa3ff;
+  --spring: cubic-bezier(0.22, 1.3, 0.36, 1);
+  --ease: cubic-bezier(0.25, 0.9, 0.3, 1);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+body.light {
+  --fg: #111216;
+  --fg2: rgba(17, 18, 22, 0.62);
+  --hl: rgba(0, 0, 0, 0.08);
+  --hl2: rgba(0, 0, 0, 0.14);
+  --shadow: 0 1px 1px rgba(255, 255, 255, 0.35);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--fg);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+#glass {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+}
+button {
+  all: unset;
+  box-sizing: border-box;
+  cursor: default;
+}
+svg { display: block; width: 100%; height: 100%; }
+img { -webkit-user-drag: none; }
+[hidden] { display: none !important; }

@@ -1,0 +1,135 @@
+#bar {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  transition: transform 0.45s var(--spring);
+}
+/* Auto-hide: the bar slides up off the top edge. */
+body.away #bar { transform: translateY(-110%); transition: transform 0.3s var(--ease); }
+body.away .bub { opacity: 0 !important; }
+.pill {
+  position: absolute;
+  top: 4px;
+  height: 24px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  text-shadow: var(--shadow);
+}
+.pill[hidden] { display: none; }
+#left { left: 8px; padding: 0 12px 0 3px; }
+#right { right: 8px; padding: 0 4px; }
+#media {
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 6px 0 4px;
+  gap: 8px;
+  max-width: 460px;
+  transition: max-width 0.4s var(--spring);
+}
+
+.it {
+  position: relative;
+  height: 24px;
+  min-width: 26px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.it:hover { background: var(--hl); }
+.it:active { background: var(--hl2); }
+.it > * { position: relative; z-index: 1; }
+
+/* Liquid droplet: a glass shape that swells out of the pill on hover. */
+.bub {
+  position: absolute !important;
+  z-index: 0 !important;
+  left: -3px;
+  right: -3px;
+  top: -4px;
+  bottom: -4px;
+  border-radius: 16px;
+  opacity: 0;
+  transform: scale(0.55);
+  transition: transform 0.35s var(--spring), opacity 0.2s;
+  pointer-events: none;
+}
+.it:hover .bub { opacity: 1; transform: scale(1); }
+.it:active .bub { transform: scale(0.94, 0.86); transition-duration: 0.12s; }
+
+.orb-it { min-width: 22px; width: 22px; padding: 0; }
+.orb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.95) 0 14%, rgba(255, 255, 255, 0) 42%),
+    radial-gradient(circle at 50% 55%, #6fd6ff 0%, #3f7dff 55%, #2a2f9c 100%);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.6) inset, 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.35s var(--spring);
+}
+.orb-it:hover .orb { transform: scale(1.15) rotate(-8deg); }
+
+.app {
+  font-weight: 650;
+  font-size: 13px;
+  letter-spacing: 0.1px;
+  padding-left: 6px;
+  white-space: nowrap;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ic { width: 16px; height: 16px; display: block; }
+.ic.bat { width: 22px; height: 22px; }
+.pct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.clock {
+  font-weight: 600;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.clock-it { padding: 0 8px; }
+
+.art {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+  background: var(--hl);
+}
+.art.none { display: none; }
+.track {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+.track .by { font-weight: 450; color: var(--fg2); }
+.ctl { display: flex; align-items: center; gap: 0; }
+.mb {
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 11px;
+  transition: background 0.15s, transform 0.25s var(--spring);
+}
+.mb:hover { background: var(--hl); }
+.mb:active { transform: scale(0.85); }
+#mPrev, #mNext { width: 0; padding: 4px 0; opacity: 0; overflow: hidden; transition: width 0.3s var(--spring), opacity 0.2s, padding 0.3s; }
+#media:hover #mPrev, #media:hover #mNext { width: 22px; padding: 4px; opacity: 1; }
+
+/* Apps' tray icons, before Wi-Fi and the clock. */
+.tray { display: flex; align-items: center; gap: 0; }
+.tray.has { margin-right: 4px; padding-right: 4px; border-right: 1px solid var(--hl2); }
+.ti { min-width: 24px; padding: 0 4px; }
+.ti img { width: 16px; height: 16px; display: block; object-fit: contain; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+.ti.more .ic { width: 14px; height: 14px; }
