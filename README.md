@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png">
+    <img src="docs/wordmark-light.png" alt="Panels for Windows" width="420">
+  </picture>
+</p>
+
 # Panels for Windows
 
 A custom desktop shell for Windows 11, in liquid glass. Panels draws its own
