@@ -30,6 +30,8 @@ pub struct Config {
     pub volume_popup: bool,
     /// The apps' tray icons sit in the top bar.
     pub tray_icons: bool,
+    /// The first-run tour has been seen (finished or skipped).
+    pub toured: bool,
 }
 
 impl Default for Config {
@@ -48,6 +50,7 @@ impl Default for Config {
             alt_tab: true,
             volume_popup: true,
             tray_icons: true,
+            toured: false,
         }
     }
 }

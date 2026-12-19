@@ -557,6 +557,54 @@ pub fn keep_desktop_down(h: H) {
 }
 
 /// True when the window covers the whole monitor (a game or a fullscreen video).
+/// The work area (left, top, right, bottom) of the screen at this point: the
+/// part maximised apps get.
+pub fn work_area_at(x: i32, y: i32) -> (i32, i32, i32, i32) {
+    unsafe {
+        let hm = MonitorFromPoint(windows::Win32::Foundation::POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(hm, &mut mi);
+        let r = mi.rcWork;
+        (r.left, r.top, r.right, r.bottom)
+    }
+}
+
+/// A screen's work area changed from `old` to `new` (the bar and Dock started
+/// or stopped keeping their room). Windows leaves apps that already filled the
+/// old area at their old size, so resize them to the new one, keeping each
+/// window's own border overhang: maximised apps on every side (they stay
+/// maximised), full-height ones (snapped to a side) at the top and bottom.
+pub fn refit_windows(own_pid: u32, mon: (i32, i32, i32, i32), old: (i32, i32, i32, i32), new: (i32, i32, i32, i32)) {
+    if old == new {
+        return;
+    }
+    let near = |d: i32| (0..=48).contains(&d);
+    for w in app_windows(own_pid) {
+        let h = hwnd(w.hwnd);
+        if w.minimized {
+            continue;
+        }
+        let zoomed = unsafe { IsZoomed(h) }.as_bool();
+        let (x, y, ww, hh) = window_rect(w.hwnd);
+        let (cx, cy) = (x + ww / 2, y + hh / 2);
+        if cx < mon.0 || cx >= mon.0 + mon.2 || cy < mon.1 || cy >= mon.1 + mon.3 {
+            continue;
+        }
+        // How far it reaches past the old area on each side (its frame).
+        let over = (old.0 - x, old.1 - y, x + ww - old.2, y + hh - old.3);
+        let (l, t, r, b) = if zoomed && near(over.0) && near(over.1) && near(over.2) && near(over.3) {
+            (new.0 - over.0, new.1 - over.1, new.2 + over.2, new.3 + over.3)
+        } else if !zoomed && near(over.1) && near(over.3) {
+            (x, new.1 - over.1, x + ww, new.3 + over.3)
+        } else {
+            continue;
+        };
+        unsafe {
+            let _ = SetWindowPos(h, None, l, t, r - l, b - t, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+    }
+}
+
 /// A plain maximised window doesn't count, even when nothing is reserved.
 pub fn covers_monitor(h: H, mon: (i32, i32, i32, i32)) -> bool {
     if h == 0 {

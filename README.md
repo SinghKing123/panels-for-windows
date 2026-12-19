@@ -68,6 +68,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 | **Alt+Tab** (hold Alt, tap Tab) | Switch windows; Shift+Tab goes back, arrows move, Delete closes the selected window, Esc cancels |
 | Volume keys | Change the volume (2% a step) |
 | Click / right-click a tray icon in the bar | The same as on the Windows taskbar |
+| **Win+Shift+F11** | Switch between apps filling the screen and apps fitting between the bar and the Dock |
 | Push the pointer against the bottom of the screen | Bring the Dock up over a full-screen app |
 | Rest the pointer on an open app in the Dock | Live previews of its windows; click one to go to it, × or middle-click to close it |
 | Click a dock icon | Open the app, bring it forward, or minimise it if it's already in front. With several windows open, show their previews |
@@ -87,11 +88,25 @@ work as usual.
 
 ### The bar and Dock
 
-They stay up until an app window reaches under them: a maximised, fullscreen
-or snapped app, or a window dragged up to the top. Then they slide away so the
-whole app can be used, including its tabs and title bar. Push the pointer
-against the bottom edge to call the Dock back over the app. The top bar
-doesn't come back that way; it returns once the top of the screen is clear.
+There are two ways for them to work with a maximised app. **Win+Shift+F11**
+switches between them, and the tour asks which you want. (Win+F11 on its own
+is Windows' shortcut for Xbox mode, so Panels leaves it alone.)
+
+**Fill the screen** (the default). The bar and Dock stay up until an app
+window reaches under them: a maximised, fullscreen or snapped app, or a window
+dragged up to the top. Then they slide away so the whole app can be used,
+including its tabs and title bar. Push the pointer against the bottom edge to
+call the Dock back over the app. The top bar doesn't come back that way; it
+returns once the top of the screen is clear.
+
+**Fit between the bars.** The bar and Dock never move. Maximised apps, and
+apps snapped to one side, shrink to fit in the space between them.
+
+### The tour
+
+The first time Panels starts it shows a short tour: Start and search, the
+Dock, full-screen apps, Control Center, and how to get the Windows taskbar
+back. See it again from Control Center, under Panels settings.
 
 ### The desktop
 
@@ -178,7 +193,8 @@ Pillow).
 
 Switches for the exe: `--quit` closes a running Panels cleanly, `--restore` is
 the emergency restore, `--cc` opens Control Center (`--cc=cal`, `--cc=wifi`,
-`--cc=settings` for one page), `--start` opens Start, `--rescan` looks at the
+`--cc=settings` for one page), `--start` opens Start, `--tour` shows the tour,
+`--fit` does what Win+Shift+F11 does, `--rescan` looks at the
 screens again.
 
 Testing more than one screen with only one: in a debug build, set

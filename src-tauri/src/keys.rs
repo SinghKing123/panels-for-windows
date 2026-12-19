@@ -1,7 +1,9 @@
 //! The Windows shortcuts Panels answers itself, so they open the glass
 //! versions: the Windows key (Start), Win+S (search), Win+A (Control
 //! Center), Alt+Tab (the window switcher) and the volume keys (the volume
-//! pop-up). Each can be switched off in Control Center; then Windows handles
+//! pop-up), plus Panels' own Win+Shift+F11 (apps fill the screen, or fit
+//! between the top bar and the Dock). Win+F11 alone is left to Windows,
+//! which uses it for Xbox mode. Each can be switched off in Control Center; then Windows handles
 //! it as usual. Every other key goes straight through untouched.
 //!
 //! The hook runs on the host thread and only flips a few flags and queues a
@@ -72,6 +74,8 @@ pub enum Job {
     Cancel,
     CloseSelected,
     Volume(u32),
+    /// Win+Shift+F11: apps fill the screen, or fit between the bar and the Dock.
+    Fit,
 }
 
 static TX: OnceLock<Sender<Job>> = OnceLock::new();
@@ -115,6 +119,7 @@ pub fn install(app: AppHandle, hinst: HINSTANCE) {
                     Job::Start => crate::toggle_start(&app),
                     Job::Search => crate::toggle_search(&app),
                     Job::Cc => crate::toggle_cc_here(&app),
+                    Job::Fit => crate::toggle_fit(&app),
                     Job::SwitchOpen(back) => {
                         if !crate::switcher::begin(&app, back) {
                             continue;
@@ -258,6 +263,13 @@ unsafe fn decide(k: &KBDLLHOOKSTRUCT, down: bool) -> Option<LRESULT> {
                 0x41 if START_KEY.load(Ordering::SeqCst) => {
                     WIN_ATE.store(true, Ordering::SeqCst);
                     send(Job::Cc);
+                    return Some(eat(vk));
+                }
+                // Win+Shift+F11 is Panels' own, whatever the other switches
+                // say. Win+F11 without Shift goes on to Windows (Xbox mode).
+                0x7A if held(VK_SHIFT) => {
+                    WIN_ATE.store(true, Ordering::SeqCst);
+                    send(Job::Fit);
                     return Some(eat(vk));
                 }
                 0x44 => {

@@ -475,10 +475,14 @@ pub fn volume_key(app: &AppHandle, vk: u32) {
 
 /// The volume pop-up, low in the middle of the screen with the pointer.
 pub fn osd_volume(app: &AppHandle, v: f32, muted: bool) {
+    osd_show(app, serde_json::json!({ "kind": "volume", "v": v, "muted": muted }));
+}
+
+/// The pop-up low in the middle of the screen: the volume, or a short note.
+fn osd_show(app: &AppHandle, info: serde_json::Value) {
     let Some(w) = app.get_webview_window("osd") else { return };
     let h = hwnd_of(&w);
     let gen = OSD_GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let info = serde_json::json!({ "kind": "volume", "v": v, "muted": muted });
     if !win::is_visible(h) {
         let m = win::monitor_at_cursor();
         let sc = m.scale;
@@ -499,7 +503,7 @@ pub fn osd_volume(app: &AppHandle, v: f32, muted: bool) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1500));
+        std::thread::sleep(std::time::Duration::from_millis(1600));
         if OSD_GEN.load(Ordering::SeqCst) != gen {
             return;
         }
@@ -754,24 +758,80 @@ fn get_wallpaper() -> Wallpaper {
 }
 
 #[tauri::command]
-fn set_autohide(app: AppHandle, sh: tauri::State<Shared>, which: String, on: bool) {
-    let label = if which == "bar" { "bar" } else { "dock" };
+fn set_autohide(app: AppHandle, which: String, on: bool) {
+    if which == "bar" {
+        apply_autohide(&app, Some(on), None);
+    } else {
+        apply_autohide(&app, None, Some(on));
+    }
+}
+
+/// Switch hiding the top bar and/or the Dock. Off means the strip keeps its
+/// room, so a maximised app fits between the two.
+fn apply_autohide(app: &AppHandle, bar: Option<bool>, dock: Option<bool>) {
+    let sh = app.state::<Shared>();
     let c = {
         let mut c = sh.cfg.lock().unwrap();
-        if label == "bar" {
+        if let Some(on) = bar {
             c.bar_autohide = on;
-        } else {
+        }
+        if let Some(on) = dock {
             c.dock_autohide = on;
         }
         config::save(&sh.dir, &c);
         c.clone()
     };
     edge::set_auto(c.bar_autohide, c.dock_autohide);
+    let before: Vec<(win::Mon, (i32, i32, i32, i32))> = strips()
+        .iter()
+        .filter(|s| !s.mon.fake)
+        .map(|s| (s.mon, win::work_area_at(s.mon.x + s.mon.w / 2, s.mon.y + s.mon.h / 2)))
+        .collect();
     for s in strips() {
-        edge::set(&app, if label == "bar" { &s.bar } else { &s.dock }, !on);
+        if let Some(on) = bar {
+            edge::set(app, &s.bar, !on);
+        }
+        if let Some(on) = dock {
+            edge::set(app, &s.dock, !on);
+        }
     }
-    layout_all(&app);
+    layout_all(app);
     let _ = app.emit("panels:config", c);
+    // Apps that were already maximised take the new room too.
+    std::thread::spawn(move || {
+        let own = std::process::id();
+        for (m, old) in before {
+            let (cx, cy) = (m.x + m.w / 2, m.y + m.h / 2);
+            let mut new = old;
+            for _ in 0..20 {
+                new = win::work_area_at(cx, cy);
+                if new != old {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            win::refit_windows(own, m.rect(), old, new);
+        }
+    });
+}
+
+/// Apps fit between the bar and the Dock (neither hides), or fill the screen
+/// (both slide away when an app needs the room).
+fn fitted(app: &AppHandle) -> bool {
+    let c = app.state::<Shared>().cfg.lock().unwrap().clone();
+    !c.bar_autohide && !c.dock_autohide
+}
+
+#[tauri::command]
+fn set_fit(app: AppHandle, fit: bool) {
+    apply_autohide(&app, Some(!fit), Some(!fit));
+}
+
+/// Win+Shift+F11.
+pub fn toggle_fit(app: &AppHandle) {
+    let fit = !fitted(app);
+    apply_autohide(app, Some(!fit), Some(!fit));
+    osd_show(app, serde_json::json!({ "kind": "fit", "fit": fit }));
 }
 
 #[tauri::command]
@@ -1036,6 +1096,59 @@ fn tray_click(window: WebviewWindow, id: String, button: String, x: f64, y: f64)
     tray::click(&id, &button, wx + (x * sc).round() as i32, wy + (y * sc).round() as i32);
 }
 
+// ---------------------------------------------------------------- the tour
+
+/// The first-run tour: a glass card over a dimmed screen. The page asks for
+/// the window to be shown (`tour_ready`) once it has drawn, so a page that
+/// failed to load never leaves an invisible window over the screen.
+pub fn open_tour(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("tour") else { return };
+    let h = hwnd_of(&w);
+    let m = win::monitor_at_cursor();
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.set_focus();
+        return;
+    }
+    for _ in 0..2 {
+        win::place(h, m.x, m.y, m.w, m.h);
+    }
+    let data = win::capture(m.x, m.y, m.w, m.h);
+    let sh = app.state::<Shared>();
+    let id = sh.snap_id.fetch_add(1, Ordering::SeqCst) + 1;
+    sh.snaps.lock().unwrap().insert("tour".into(), Snap { w: m.w as u32, h: m.h as u32, data });
+    let first = !sh.cfg.lock().unwrap().toured;
+    let _ = app.emit("tour:show", serde_json::json!({ "snap": id, "w": m.w, "h": m.h, "fit": fitted(app), "first": first }));
+}
+
+#[tauri::command]
+fn tour_ready(app: AppHandle) {
+    let Some(w) = app.get_webview_window("tour") else { return };
+    let h = hwnd_of(&w);
+    let _ = w.show();
+    let _ = w.set_focus();
+    win::activate(h);
+}
+
+#[tauri::command]
+fn tour_done(app: AppHandle, sh: tauri::State<Shared>) {
+    {
+        let mut c = sh.cfg.lock().unwrap();
+        if !c.toured {
+            c.toured = true;
+            config::save(&sh.dir, &c);
+        }
+    }
+    if let Some(w) = app.get_webview_window("tour") {
+        let _ = w.hide();
+    }
+    sh.snaps.lock().unwrap().remove("tour");
+}
+
+#[tauri::command]
+fn show_tour(app: AppHandle) {
+    std::thread::spawn(move || open_tour(&app));
+}
+
 /// Window previews above a Dock icon. `x` is the icon's middle, `l t r b` its
 /// box and `top` the Dock glass's top edge, all in the Dock page's CSS pixels.
 #[tauri::command]
@@ -1045,27 +1158,33 @@ fn peek_open(app: AppHandle, window: WebviewWindow, key: String, x: f64, l: f64,
     std::thread::spawn(move || peek::show(&app, dock, &key, x, (l, t, r, b), top));
 }
 
-#[tauri::command]
+// These run off the main thread (`async`): showing, moving or hiding a
+// Panels window from another thread needs the main thread free to answer,
+// so it must never sit waiting on a lock such code holds. That wait froze
+// Panels when a Dock icon was clicked just as its previews were opening.
+#[tauri::command(async)]
 fn peek_hide(app: AppHandle) {
     peek::hide(&app);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn peek_pick(app: AppHandle, hwnd: isize) {
     peek::pick(&app, hwnd);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn peek_close(app: AppHandle, hwnd: isize) {
     peek::close(&app, hwnd);
 }
 
-#[tauri::command]
+// Off the main thread for the same reason as the previews: the switcher
+// moves its window while holding its lock.
+#[tauri::command(async)]
 fn switcher_hover(app: AppHandle, i: usize) {
     switcher::hover(&app, i);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn switcher_pick(app: AppHandle, i: usize) {
     switcher::pick(&app, i);
 }
@@ -1456,6 +1575,11 @@ fn main() {
                 // --cc, or --cc=cal / wifi / settings for one page.
                 let view = a.strip_prefix("--cc=").unwrap_or("main").to_string();
                 toggle_cc_view(app, &view, None);
+            } else if args.iter().any(|a| a == "--tour") {
+                let app = app.clone();
+                std::thread::spawn(move || open_tour(&app));
+            } else if args.iter().any(|a| a == "--fit") {
+                toggle_fit(app);
             } else if args.iter().any(|a| a == "--start") {
                 toggle_start(app);
             } else {
@@ -1580,6 +1704,10 @@ fn main() {
             switcher_hover,
             switcher_pick,
             peek_open,
+            set_fit,
+            tour_ready,
+            tour_done,
+            show_tour,
             peek_hide,
             peek_pick,
             peek_close,
@@ -1644,6 +1772,16 @@ fn main() {
                 config::save(&dir, &c);
             }
 
+            if let Some(w) = app.get_webview_window("tour") {
+                let h = hwnd_of(&w);
+                win::make_overlay(h, false);
+                remember(h);
+                w.on_window_event(|ev| {
+                    if let WindowEvent::CloseRequested { api, .. } = ev {
+                        api.prevent_close();
+                    }
+                });
+            }
             for label in ["launcher", "cc"] {
                 if let Some(w) = app.get_webview_window(label) {
                     let h = hwnd_of(&w);
@@ -1741,6 +1879,15 @@ fn main() {
                     std::thread::sleep(std::time::Duration::from_millis(1500));
                     let sh = h2.state::<Shared>();
                     desktop::on_start(&sh.dir, desktop_area(&h2));
+                });
+            }
+
+            // First run: show the tour once everything is up.
+            if !app.state::<Shared>().cfg.lock().unwrap().toured {
+                let h4 = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(3000));
+                    open_tour(&h4);
                 });
             }
 

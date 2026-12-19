@@ -1,0 +1,111 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Welcome to Panels</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/tour.css">
+</head>
+<body>
+  <canvas id="glass"></canvas>
+  <div id="card" data-glass>
+    <button class="skip" id="skip">Skip tour</button>
+
+    <div class="pages">
+      <!-- 1. welcome -->
+      <section class="page">
+        <div class="art"><img class="logo" src="img/panels-mark.svg" alt=""></div>
+        <h1>Welcome to Panels</h1>
+        <p>Panels puts a glass top bar, Dock, Start menu and Control Center on Windows.
+          Windows still runs underneath, so your apps and files work as before.</p>
+        <p class="soft">Here's how to get around. It takes a minute.</p>
+      </section>
+
+      <!-- 2. Start and search -->
+      <section class="page">
+        <div class="art">
+          <div class="scr">
+            <i class="sb"></i>
+            <div class="sstart hl"><i class="q"></i><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+            <i class="sd"><b></b><b></b><b></b><b></b><b></b><b></b></i>
+          </div>
+        </div>
+        <h1>Start and search</h1>
+        <div class="rows">
+          <div class="row"><span class="keys"><kbd class="win"></kbd></span><span>Start: your pinned apps, recent files and the power button.</span></div>
+          <div class="row"><span class="keys"><kbd class="win"></kbd><kbd>S</kbd><em>or</em><kbd>Alt</kbd><kbd>Space</kbd></span><span>Search apps, files and settings, or type a sum like 24*365.</span></div>
+        </div>
+      </section>
+
+      <!-- 3. the Dock -->
+      <section class="page">
+        <div class="art">
+          <div class="scr">
+            <i class="sb"></i>
+            <div class="speek hl"><b></b><b></b></div>
+            <i class="sd hl"><b></b><b class="on"></b><b></b><b></b><b></b><b></b></i>
+          </div>
+        </div>
+        <h1>The Dock</h1>
+        <ul>
+          <li>Click an app to open it or bring it forward.</li>
+          <li>Rest the pointer on an open app to see its windows, then click one.</li>
+          <li>Drag icons to change the order. Right-click to keep or remove one.</li>
+          <li>Middle-click an app for a new window.</li>
+        </ul>
+      </section>
+
+      <!-- 4. full-screen apps -->
+      <section class="page">
+        <h1 class="top">Full-screen apps</h1>
+        <p class="soft">When an app is maximised, which do you want?</p>
+        <div class="choices">
+          <button class="choice" data-fit="0">
+            <div class="scr small fill"><i class="sw"></i><i class="sb ghost"></i><i class="sd ghost"></i></div>
+            <b>Fill the screen</b>
+            <span>The bar and Dock slide away. Push the pointer against the bottom edge to bring the Dock back.</span>
+          </button>
+          <button class="choice" data-fit="1">
+            <div class="scr small fit"><i class="sb"></i><i class="sw"></i><i class="sd"><b></b><b></b><b></b><b></b><b></b></i></div>
+            <b>Fit between the bars</b>
+            <span>The app sits between the top bar and the Dock, which stay in view.</span>
+          </button>
+        </div>
+        <p class="soft center">Switch any time with <kbd class="win"></kbd><kbd>Shift</kbd><kbd>F11</kbd></p>
+      </section>
+
+      <!-- 5. Control Center and windows -->
+      <section class="page">
+        <div class="art">
+          <div class="scr">
+            <i class="sb"><u class="clock hl"></u></i>
+            <div class="scc hl"><b></b><b></b><b></b><b></b><i></i><i></i></div>
+            <i class="sd"><b></b><b></b><b></b><b></b><b></b><b></b></i>
+          </div>
+        </div>
+        <h1>Control Center and windows</h1>
+        <div class="rows">
+          <div class="row"><span class="keys"><kbd class="win"></kbd><kbd>A</kbd></span><span>Control Center: Wi-Fi, sound, brightness, wallpaper and Panels settings.</span></div>
+          <div class="row"><span class="keys"><kbd>Alt</kbd><kbd>Tab</kbd></span><span>Switch windows, with live previews.</span></div>
+          <div class="row"><span class="keys plain">Click the clock</span><span>The calendar. Your apps' tray icons sit next to it.</span></div>
+        </div>
+      </section>
+
+      <!-- 6. done -->
+      <section class="page">
+        <div class="art"><span class="keys big"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Q</kbd></span></div>
+        <h1>If you need Windows back</h1>
+        <p>Ctrl+Alt+Q quits Panels and brings the Windows taskbar back. Open Panels again from the Start menu.</p>
+        <p class="soft">You can turn any part of Panels off in Control Center, under Panels settings. This tour is there too.</p>
+      </section>
+    </div>
+
+    <footer>
+      <div class="dots" id="dots"></div>
+      <button class="btn ghost" id="back">Back</button>
+      <button class="btn" id="next">Next</button>
+    </footer>
+  </div>
+  <script type="module" src="js/tour.js"></script>
+</body>
+</html>

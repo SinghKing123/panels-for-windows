@@ -369,6 +369,7 @@ $('autoB').addEventListener('click', async () => {
 });
 $('sBack').addEventListener('click', () => show('main'));
 $('quitB').addEventListener('click', () => invoke('quit'));
+$('tourB').addEventListener('click', () => invoke('show_tour'));
 
 // ---------------------------------------------------------------- open / close
 

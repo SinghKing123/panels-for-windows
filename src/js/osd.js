@@ -1,4 +1,5 @@
-// The volume pop-up for the volume keys.
+// The pop-up low on the screen: the volume (volume keys), or a short note
+// such as the full-screen mode after Win+Shift+F11.
 import { Glass, luminance } from './glass.js';
 import { listen, loadSnapshot, applyTheme } from './common.js';
 import * as I from './icons.js';
@@ -10,7 +11,18 @@ const glass = new Glass($('glass'), {
 const THEME = { dark: [0.03, 0.035, 0.06, 0.3], light: [1, 1, 1, 0.4] };
 const root = $('root');
 
+// Fill: arrows out to the corners. Fit: a window between a bar and a Dock.
+const FILL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const FIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5h18M7 20.5h10"/><rect x="4" y="7" width="16" height="10" rx="2"/></svg>';
+
 function show(info) {
+  document.body.classList.toggle('note', info.kind === 'fit');
+  if (info.kind === 'fit') {
+    $('ic').innerHTML = info.fit ? FIT : FILL;
+    $('msg').textContent = info.fit ? 'Apps fit between the bars' : 'Apps fill the screen';
+    glass.kick(400);
+    return;
+  }
   const v = info.muted ? 0 : info.v;
   $('ic').innerHTML = I.volume(info.v, info.muted);
   $('fill').style.width = `${Math.round(v * 100)}%`;
