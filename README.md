@@ -27,7 +27,8 @@ Built with [Tauri 2](https://tauri.app) and Rust. The glass is a WebGL shader.
 
 - **Top bar**: Start button, the name of the app in front, your apps' tray
   icons (Discord, Steam, Bluetooth...), Wi-Fi, sound, battery and the clock.
-- **Dock**: pinned and open apps, as many as you like, with a Trash.
+- **Dock**: pinned and open apps, as many as you like, with a Trash. Rest the
+  pointer on an open app to see a live preview of each of its windows.
 - **Start menu** on the Windows key: pinned apps, recent files, All apps,
   your name, and Lock / Sleep / Restart / Shut down / Sign out.
 - **Search** (Win+S or Alt+Space): apps, settings, files, sums and the web.
@@ -68,7 +69,8 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 | Volume keys | Change the volume (2% a step) |
 | Click / right-click a tray icon in the bar | The same as on the Windows taskbar |
 | Push the pointer against the bottom of the screen | Bring the Dock up over a full-screen app |
-| Click a dock icon | Open the app, bring it forward, or minimise it if it's already in front |
+| Rest the pointer on an open app in the Dock | Live previews of its windows; click one to go to it, × or middle-click to close it |
+| Click a dock icon | Open the app, bring it forward, or minimise it if it's already in front. With several windows open, show their previews |
 | Middle-click a dock icon | Open a new window |
 | Drag a dock icon sideways | Change the order |
 | Right-click a dock icon | Keep in / remove from Dock, see its windows, close it |

@@ -234,6 +234,11 @@ fn run(app: AppHandle, rx: Receiver<Cmd>) {
                     *sh.state.lock().unwrap() = st.clone();
                 }
                 let _ = app.emit("panels:state", &st);
+                // A window opened or closed under open previews: redraw them.
+                if crate::peek::is_open() {
+                    let a = app.clone();
+                    std::thread::spawn(move || crate::peek::refresh(&a));
+                }
             }
         }
     }

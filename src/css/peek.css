@@ -1,0 +1,63 @@
+#root { position: fixed; inset: 0; opacity: 0; transform: translateY(6px); transition: opacity 0.14s var(--ease), transform 0.22s var(--ease); }
+#root.open { opacity: 1; transform: none; }
+#panel { position: absolute; inset: 0; border-radius: 22px; z-index: 1; }
+#cards { position: absolute; inset: 0; z-index: 2; }
+.card {
+  position: absolute;
+  border-radius: 14px;
+  transition: background 0.12s, box-shadow 0.12s, opacity 0.15s;
+}
+.card:hover {
+  background: var(--hl2);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+body.light .card:hover { box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.35); }
+.card.closing { opacity: 0.35; pointer-events: none; }
+.cap {
+  position: absolute;
+  left: 12px;
+  right: 8px;
+  top: 8px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-shadow: var(--shadow);
+}
+.cap img { width: 16px; height: 16px; object-fit: contain; flex: none; }
+.cap span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.12s, background 0.12s;
+}
+.x svg { width: 13px; height: 13px; }
+.card:hover .x { opacity: 0.85; }
+.x:hover { opacity: 1; background: #e5484d; color: #fff; }
+.shot {
+  position: absolute;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.big {
+  position: absolute;
+  left: 10px;
+  top: 38px;
+  width: 200px;
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--hl);
+}
+.big img { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.3)); }

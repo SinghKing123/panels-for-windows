@@ -28,6 +28,8 @@ use crate::{win, Shared};
 static HIDDEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// Keep the Docks up (a right-click menu is open, or a file is being dragged).
 static HOLD: AtomicBool = AtomicBool::new(false);
+/// Keep the Docks up while window previews are showing above one.
+static PEEK: AtomicBool = AtomicBool::new(false);
 /// Each Dock's glass, physical pixels from its window's left edge: x, width.
 static RECTS: Mutex<Option<HashMap<String, (i32, i32)>>> = Mutex::new(None);
 /// The screen a fullscreen app is using, if any: nothing slides in there.
@@ -53,6 +55,10 @@ pub fn set_dock_rect(label: &str, r: (i32, i32)) {
 
 pub fn hold(on: bool) {
     HOLD.store(on, Ordering::SeqCst);
+}
+
+pub fn peek_hold(on: bool) {
+    PEEK.store(on, Ordering::SeqCst);
 }
 
 pub fn set_fullscreen(mon: Option<(i32, i32, i32, i32)>) {
@@ -254,7 +260,7 @@ fn run(app: AppHandle) {
                     if clear {
                         t.leave = None;
                         t.used = false;
-                    } else if at_edge || over || HOLD.load(Ordering::SeqCst) {
+                    } else if at_edge || over || HOLD.load(Ordering::SeqCst) || PEEK.load(Ordering::SeqCst) {
                         t.leave = None;
                         t.used = true;
                     } else if !t.used || after(&mut t.leave, now, 420) {

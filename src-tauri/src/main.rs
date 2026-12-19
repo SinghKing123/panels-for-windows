@@ -5,6 +5,7 @@ mod desktop;
 mod edge;
 mod host;
 mod keys;
+mod peek;
 mod shell;
 mod switcher;
 mod sys;
@@ -1035,6 +1036,30 @@ fn tray_click(window: WebviewWindow, id: String, button: String, x: f64, y: f64)
     tray::click(&id, &button, wx + (x * sc).round() as i32, wy + (y * sc).round() as i32);
 }
 
+/// Window previews above a Dock icon. `x` is the icon's middle, `l t r b` its
+/// box and `top` the Dock glass's top edge, all in the Dock page's CSS pixels.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn peek_open(app: AppHandle, window: WebviewWindow, key: String, x: f64, l: f64, t: f64, r: f64, b: f64, top: f64) {
+    let dock = hwnd_of(&window);
+    std::thread::spawn(move || peek::show(&app, dock, &key, x, (l, t, r, b), top));
+}
+
+#[tauri::command]
+fn peek_hide(app: AppHandle) {
+    peek::hide(&app);
+}
+
+#[tauri::command]
+fn peek_pick(app: AppHandle, hwnd: isize) {
+    peek::pick(&app, hwnd);
+}
+
+#[tauri::command]
+fn peek_close(app: AppHandle, hwnd: isize) {
+    peek::close(&app, hwnd);
+}
+
 #[tauri::command]
 fn switcher_hover(app: AppHandle, i: usize) {
     switcher::hover(&app, i);
@@ -1554,6 +1579,10 @@ fn main() {
             tray_click,
             switcher_hover,
             switcher_pick,
+            peek_open,
+            peek_hide,
+            peek_pick,
+            peek_close,
             recent_files,
             start_info,
             set_start_pins,
@@ -1633,13 +1662,16 @@ fn main() {
                 }
             }
             // The Alt+Tab switcher and the volume pop-up never take the focus.
-            for label in ["switcher", "osd"] {
+            for label in ["switcher", "osd", "peek"] {
                 if let Some(w) = app.get_webview_window(label) {
                     let h = hwnd_of(&w);
                     win::make_overlay(h, true);
                     remember(h);
                     if label == "switcher" {
                         switcher::set_window(h);
+                    }
+                    if label == "peek" {
+                        peek::set_window(h);
                     }
                     w.on_window_event(|ev| {
                         if let WindowEvent::CloseRequested { api, .. } = ev {

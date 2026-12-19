@@ -43,6 +43,7 @@ setInterval(loadApps, 60000);
 // ---------------------------------------------------------------- auto-hide
 
 function setAway(away) {
+  if (away) closePeek();
   document.body.classList.toggle('away', away);
   glass.kick(900);
   if (!away) reportRect();
@@ -118,6 +119,8 @@ function create(it) {
   slot.appendChild(btn);
 
   btn.addEventListener('click', () => { if (!dragJustEnded) onClick(slot); });
+  btn.addEventListener('pointerenter', () => hoverIn(slot));
+  btn.addEventListener('pointerleave', () => hoverOut(slot));
   btn.addEventListener('auxclick', (e) => {
     if (e.button === 1 && slot._it.kind === 'app') launch(slot, slot._it.key);
   });
@@ -137,8 +140,10 @@ function update(slot, it) {
     return;
   }
   if (it.kind !== 'app' && it.kind !== 'launcher') return;
+  if (btn.getAttribute('aria-label') !== it.name) btn.setAttribute('aria-label', it.name);
   const running = it.kind === 'app' && it.wins.length > 0;
-  const tip = it.kind === 'app' && it.wins.length > 1 ? `${it.name} (${it.wins.length} windows)` : it.name;
+  // An open app shows its windows on hover instead of a tooltip.
+  const tip = running ? '' : it.name;
   if (btn.title !== tip) btn.title = tip;
   slot.classList.toggle('running', running);
   slot.classList.toggle('active', running && state.fgKey === it.key);
@@ -214,6 +219,9 @@ async function onClick(slot) {
   if (it.kind === 'launcher') return invoke('open_start');
   if (it.kind === 'trash') return invoke('trash', { op: 'open' });
   if (it.kind !== 'app') return;
+  // Several windows: let the previews do the choosing.
+  if (it.wins.length > 1) return openPeek(slot);
+  closePeek();
   const r = await invoke('dock_click', { key: it.key });
   if (r === 'launched') hop(slot);
 }
@@ -223,6 +231,48 @@ async function setPins(next) {
   render();
   await invoke('set_pins', { pins: next });
 }
+
+// ---------------------------------------------------------------- window previews
+
+// Rest on an open app for a moment and its windows show above it; once they
+// are up, moving along the Dock switches straight to the next app's. Rust
+// takes them away when the pointer has left both the icon and the previews.
+let peekKey = null;
+let peekTimer = 0;
+let hoverSlot = null;
+
+function openPeek(slot) {
+  clearTimeout(peekTimer);
+  const it = slot._it;
+  if (it.kind !== 'app' || !it.wins.length || drag?.on) return;
+  const r = slot.firstChild.getBoundingClientRect();
+  const top = $('dock').getBoundingClientRect().top;
+  peekKey = it.key;
+  invoke('peek_open', { key: it.key, x: r.left + r.width / 2, l: r.left, t: r.top, r: r.right, b: r.bottom, top });
+}
+
+function closePeek() {
+  clearTimeout(peekTimer);
+  if (!peekKey) return;
+  peekKey = null;
+  invoke('peek_hide');
+}
+
+function hoverIn(slot) {
+  hoverSlot = slot;
+  clearTimeout(peekTimer);
+  const it = slot._it;
+  if (it.kind !== 'app' || !it.wins.length || drag) return;
+  if (peekKey) openPeek(slot);
+  else peekTimer = setTimeout(() => { if (hoverSlot === slot) openPeek(slot); }, 450);
+}
+
+function hoverOut(slot) {
+  if (hoverSlot === slot) hoverSlot = null;
+  clearTimeout(peekTimer);
+}
+
+listen('peek:hide', () => { peekKey = null; });
 
 // ---------------------------------------------------------------- drag to reorder
 
@@ -237,6 +287,7 @@ addEventListener('pointermove', (e) => {
   if (!drag.on) {
     if (Math.abs(dx) < 6) return;
     drag.on = true;
+    closePeek();
     drag.slot.firstChild.setPointerCapture(drag.id);
     drag.slot.classList.add('dragging');
     document.body.classList.add('dragging');
@@ -317,6 +368,7 @@ T.webview.getCurrentWebview().onDragDropEvent((e) => {
 // ---------------------------------------------------------------- right-click menus
 
 async function showMenu(it, slot) {
+  closePeek();
   const { Menu, MenuItem, PredefinedMenuItem } = menu;
   const items = [];
   if (it.kind === 'launcher') {

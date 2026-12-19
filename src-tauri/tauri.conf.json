@@ -115,6 +115,23 @@
         "focus": false
       },
       {
+        "label": "peek",
+        "url": "peek.html",
+        "title": "Panels Window Previews",
+        "width": 480,
+        "height": 190,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "visible": false,
+        "focus": false
+      },
+      {
         "label": "osd",
         "url": "osd.html",
         "title": "Panels Volume",
