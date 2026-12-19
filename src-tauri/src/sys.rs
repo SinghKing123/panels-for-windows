@@ -460,6 +460,11 @@ fn read_net(st: &mut State) {
         })
     })();
     st.net = r.unwrap_or(Net { kind: "none".into(), name: String::new(), bars: 0, internet: false });
+    if st.net.kind == "wifi" {
+        if let Some(w) = crate::demo().and_then(|d| d.wifi) {
+            st.net.name = w;
+        }
+    }
 }
 
 // ---------------------------------------------------------------- media

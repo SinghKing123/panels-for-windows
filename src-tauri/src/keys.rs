@@ -7,7 +7,7 @@
 //! The hook runs on the host thread and only flips a few flags and queues a
 //! job; the jobs run on their own thread, so typing is never held up.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -52,6 +52,8 @@ pub static ALT_TAB: AtomicBool = AtomicBool::new(true);
 pub static VOLUME_KEYS: AtomicBool = AtomicBool::new(true);
 
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
+/// When the Windows key went down (ms tick), to spot a release that never came.
+static WIN_AT: AtomicU64 = AtomicU64::new(0);
 static WIN_USED: AtomicBool = AtomicBool::new(false);
 static WIN_ATE: AtomicBool = AtomicBool::new(false);
 static SWITCHING: AtomicBool = AtomicBool::new(false);
@@ -144,6 +146,11 @@ pub fn install(app: AppHandle, hinst: HINSTANCE) {
     }
 }
 
+fn tick() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+}
+
 fn held(vk: i32) -> bool {
     unsafe { (GetAsyncKeyState(vk) as u16) & 0x8000 != 0 }
 }
@@ -214,6 +221,7 @@ unsafe fn decide(k: &KBDLLHOOKSTRUCT, down: bool) -> Option<LRESULT> {
     if vk == VK_LWIN || vk == VK_RWIN {
         if down {
             if !WIN_DOWN.swap(true, Ordering::SeqCst) {
+                WIN_AT.store(tick(), Ordering::SeqCst);
                 WIN_USED.store(false, Ordering::SeqCst);
                 WIN_ATE.store(false, Ordering::SeqCst);
             }
@@ -234,7 +242,9 @@ unsafe fn decide(k: &KBDLLHOOKSTRUCT, down: bool) -> Option<LRESULT> {
         return None;
     }
     if WIN_DOWN.load(Ordering::SeqCst) {
-        if !held(VK_LWIN as i32) && !held(VK_RWIN as i32) {
+        // Trust our own record of the key: Windows' key state can lag behind
+        // the hook. Only after a few seconds ask Windows whether it's still down.
+        if tick().saturating_sub(WIN_AT.load(Ordering::SeqCst)) > 3000 && !held(VK_LWIN as i32) && !held(VK_RWIN as i32) {
             // Its release never came (Win+L locks the screen first, say).
             WIN_DOWN.store(false, Ordering::SeqCst);
         } else if down {

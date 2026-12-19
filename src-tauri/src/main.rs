@@ -1045,8 +1045,49 @@ fn switcher_pick(app: AppHandle, i: usize) {
     switcher::pick(&app, i);
 }
 
+/// Recording mode: a `demo.json` in the settings folder swaps personal
+/// details for sample ones, for screenshots and videos. Fields (all optional):
+/// `user` (name in Start), `recent` (file paths for Start), `wifi` (network
+/// name in Control Center), `files` (false hides file results in search).
+#[derive(serde::Deserialize)]
+#[serde(default)]
+pub struct Demo {
+    pub user: Option<String>,
+    pub recent: Vec<String>,
+    pub wifi: Option<String>,
+    pub files: bool,
+}
+
+impl Default for Demo {
+    fn default() -> Self {
+        Demo { user: None, recent: Vec::new(), wifi: None, files: false }
+    }
+}
+
+pub fn demo() -> Option<Demo> {
+    let appdata = std::env::var("APPDATA").ok()?;
+    let text = std::fs::read_to_string(PathBuf::from(appdata).join("app.panels.desktop").join("demo.json")).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
 #[tauri::command]
 fn recent_files() -> Vec<shell::Recent> {
+    if let Some(d) = demo().filter(|d| !d.recent.is_empty()) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|t| t.as_millis() as u64)
+            .unwrap_or(0);
+        return d
+            .recent
+            .iter()
+            .enumerate()
+            .map(|(i, p)| shell::Recent {
+                name: std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                path: p.clone(),
+                time: now - (i as u64 * 47 + 6) * 60_000,
+            })
+            .collect();
+    }
     shell::recent(9)
 }
 
@@ -1069,7 +1110,8 @@ fn start_info() -> StartInfo {
             })
             .unwrap_or_default()
     };
-    StartInfo { user: win::user_name(), docs }
+    let user = demo().and_then(|d| d.user).unwrap_or_else(win::user_name);
+    StartInfo { user, docs }
 }
 
 #[tauri::command]
@@ -1086,6 +1128,9 @@ fn set_start_pins(app: AppHandle, sh: tauri::State<Shared>, pins: Vec<String>) {
 /// Files whose name or contents match, from Windows' search index.
 #[tauri::command]
 async fn search_files(q: String) -> Vec<shell::Found> {
+    if demo().is_some_and(|d| !d.files) {
+        return Vec::new();
+    }
     tauri::async_runtime::spawn_blocking(move || shell::search_files(&q, 6)).await.unwrap_or_default()
 }
 

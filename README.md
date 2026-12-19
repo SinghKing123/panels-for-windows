@@ -8,6 +8,14 @@ normal taskbar comes straight back.
 
 Built with [Tauri 2](https://tauri.app) and Rust. The glass is a WebGL shader.
 
+![Panels: the top bar, Dock and desktop cards around Blender, Calculator and Edge](docs/overview.jpg)
+
+| Start menu | Control Center |
+| --- | --- |
+| ![Start menu](docs/start.jpg) | ![Control Center](docs/control-center.jpg) |
+
+![Alt+Tab with live window previews](docs/alt-tab.jpg)
+
 ## What's in it
 
 - **Top bar**: Start button, the name of the app in front, your apps' tray
@@ -112,6 +120,19 @@ desktop icons and the Recycle Bin back, and restarts Explorer. Ctrl+Alt+Q does
 the same without restarting Explorer. If Panels crashes it puts the taskbar
 back by itself and writes what happened to
 `%APPDATA%\app.panels.desktop\crash.log`.
+
+## Screenshots without your details
+
+Put a `demo.json` in `%APPDATA%\app.panels.desktop` and Panels shows sample
+details instead of yours until you delete it:
+
+```json
+{ "user": "Sample Name", "wifi": "Home Wi-Fi", "files": false,
+  "recent": ["C:\\Users\\Public\\Pictures\\photo.jpg"] }
+```
+
+`user` is the name in Start, `recent` the files listed in Start, `wifi` the
+network name in Control Center, and `files: false` leaves files out of search.
 
 ## What Panels can't change
 
