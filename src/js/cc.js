@@ -1,5 +1,5 @@
 import { Glass, luminance } from './glass.js';
-import { invoke, listen, menu, loadSnapshot, applyTheme, setText, setHTML, throttle, prop, iconUrl, clockLeft } from './common.js';
+import { invoke, listen, loadSnapshot, applyTheme, setText, setHTML, throttle, prop, iconUrl } from './common.js';
 import * as I from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +30,6 @@ setHTML($('wBack'), I.back());
 setHTML($('sBack'), I.back());
 setHTML($('xBack'), I.back());
 setHTML($('awakeI'), I.cup());
-setHTML($('timerI'), I.timer());
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -106,14 +105,7 @@ function apply(s) {
 
   $('awakeI').classList.toggle('on', !!s.awake);
   setText($('awakeS'), s.awake ? 'On' : 'Off');
-  tickTimer();
 
-  const b = s.battery || {};
-  prop($('batT'), 'hidden', !b.present);
-  setHTML($('batI'), I.battery(b.percent || 0, b.charging, (b.percent || 0) <= 15));
-  $('batI').classList.toggle('on', !!b.charging);
-  setText($('batP'), b.present ? `${b.percent}%` : '');
-  setText($('batS'), b.charging ? 'Charging' : b.plugged ? 'Plugged in' : b.saver ? 'Battery saver on' : 'On battery');
 
   vol.set(s.muted ? 0 : s.volume);
   setHTML($('volI'), I.volume(s.volume, s.muted));
@@ -156,49 +148,11 @@ $('darkT').addEventListener('click', () => {
   setText($('darkS'), on ? 'On' : 'Off');
   invoke('set_dark', { on });
 });
-$('batT').addEventListener('click', () => go('ms-settings:powersleep'));
 $('awakeT').addEventListener('click', () => {
   const on = !state?.awake;
   $('awakeI').classList.toggle('on', on);
   setText($('awakeS'), on ? 'On' : 'Off');
   invoke('set_awake', { on });
-});
-
-// ---------------------------------------------------------------- timer
-
-function tickTimer() {
-  const t = state?.timer;
-  $('timerI').classList.toggle('on', !!t);
-  setText($('timerN'), t?.label || 'Timer');
-  setText($('timerS'), t ? `${clockLeft(t.end - Date.now())} left` : 'Off');
-}
-setInterval(() => { if (state?.timer) tickTimer(); }, 250);
-
-async function popup(items) {
-  const { Menu, MenuItem, PredefinedMenuItem } = menu;
-  const list = [];
-  for (const it of items) list.push(it === '-' ? await PredefinedMenuItem.new({ item: 'Separator' }) : await MenuItem.new(it));
-  await (await Menu.new({ items: list })).popup();
-}
-
-$('timerT').addEventListener('click', () => {
-  if (state?.timer) {
-    popup([
-      { text: 'Add 1 minute', action: () => invoke('timer_add', { secs: 60 }) },
-      { text: 'Add 5 minutes', action: () => invoke('timer_add', { secs: 300 }) },
-      '-',
-      { text: 'Cancel timer', action: () => invoke('timer_cancel') },
-    ]);
-    return;
-  }
-  const start = (m) => ({ text: m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${m / 60} hour`, action: () => invoke('timer_start', { secs: m * 60 }) });
-  popup([
-    { text: 'Start a timer', enabled: false },
-    '-',
-    ...[1, 3, 5, 10, 15, 25, 30, 45, 60].map(start),
-    '-',
-    { text: 'Other lengths: type "timer 20 min" in search', enabled: false },
-  ]);
 });
 
 // ---------------------------------------------------------------- volume for each app

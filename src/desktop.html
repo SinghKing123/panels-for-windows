@@ -8,7 +8,18 @@
 </head>
 <body>
   <canvas id="glass"></canvas>
-  <main id="desk"></main>
+  <main id="home">
+    <label id="find" data-glass>
+      <span class="fi" id="findI"></span>
+      <input id="q" placeholder="Search" spellcheck="false" autocomplete="off">
+    </label>
+    <button id="folderHead" data-glass hidden title="Back (Esc)"><span class="fi" id="folderBack"></span><span id="folderName"></span></button>
+    <section id="sheet" data-glass>
+      <div id="track"></div>
+      <div id="none" hidden>No matches</div>
+    </section>
+    <nav id="dots" data-glass hidden></nav>
+  </main>
   <div id="toast" data-glass hidden></div>
   <script type="module" src="js/desktop.js"></script>
 </body>

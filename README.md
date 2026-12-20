@@ -39,11 +39,13 @@ Built with [Tauri 2](https://tauri.app) and Rust. The glass is a WebGL shader.
 - **Alt+Tab** with live previews of every window.
 - **Control Center** (Win+A, or click Wi-Fi, sound or battery): Wi-Fi with a
   network list and password entry, Bluetooth, dark mode, Keep awake (no sleep,
-  screen stays on), a timer, sound with a volume for each app, screen
-  brightness, what's playing, wallpaper, power buttons.
+  screen stays on), sound with a volume for each app, screen brightness,
+  what's playing, wallpaper, power buttons.
 - **Calendar** from the clock.
 - **Volume pop-up** for the volume keys.
-- **Desktop**: your desktop files sorted onto glass cards.
+- **Home screen** on the desktop, in the style of Launchpad: what's on your
+  desktop, then every app from A to Z, in rows on one glass sheet, with
+  Windows' system tools and developer tools in two folders.
 
 ## Installing
 
@@ -74,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 | Volume keys | Change the volume (2% a step) |
 | Click / right-click a tray icon in the bar | The same as on the Windows taskbar |
 | Right-click the app name in the bar | The app's windows, New window, Minimise, Close window, Quit |
-| Type `timer 10 min` in search, or click Timer in Control Center | Start a timer; it counts down in the bar and chimes at the end. Click it in the bar to add time or cancel |
+| Type `timer 10 min` in search | Start a timer; it counts down in the bar and chimes at the end. Click it in the bar to add time or cancel |
 | Click **Apps** on the Sound slider in Control Center | A volume slider for each app playing sound; click an app's icon to mute it |
 | **Win+Shift+F11** | Switch between apps filling the screen and apps fitting between the bar and the Dock |
 | Push the pointer against the bottom of the screen | Bring the Dock up over a full-screen app |
@@ -118,20 +120,29 @@ The first time Panels starts it shows a short tour: Start and search, the
 Dock, full-screen apps, Control Center, and how to get the Windows taskbar
 back. See it again from Control Center, under Panels settings.
 
-### The desktop
+### The home screen
 
-Panels draws the desktop on the main screen: everything on it sorted onto
-glass cards (Apps, Folders, Documents, Pictures, Music and video, Archives,
-Other). Windows' own desktop icons are switched off while Panels runs and come
-back when it quits.
+When no app is in the way you see the home screen on the main screen: a glass
+sheet with your apps in rows, like Launchpad on a Mac. The first page holds
+what's on your desktop (apps first, then folders and files); the pages after
+it hold every app from A to Z. Windows' system utilities (Control Panel,
+Task Manager, Registry Editor and so on) sit in a **Windows Tools** folder at
+the end, and programming tools in a **Developer** folder. Help files, web links
+and uninstallers from the Start menu are left out. Windows' own desktop icons
+are switched off while Panels runs and come back when it quits.
 
 | Do this | To |
 | --- | --- |
-| Double-click, or select and press Enter | Open it |
-| Click a card's title | Fold the card away |
-| Right-click an item | Open, Show in File Explorer, Rename, Keep in Dock, Move to Trash |
+| Click an icon | Open it |
+| Click a folder | Open it; Esc or the name at the top goes back |
+| Start typing (or click Search) | Search your apps and desktop; Enter opens the first match, Esc clears |
+| Scroll, swipe with two fingers, drag sideways, or click the dots | Change page |
+| Arrow keys, Enter | Move between icons and open one |
+| Ctrl-click / Shift-click desktop items | Select several |
+| Right-click a desktop item | Open, Show in File Explorer, Rename, Keep in Dock, Move to Trash |
+| Right-click an app | Open, Keep in Dock, Pin to Start |
 | Right-click empty space | New Folder, Change Wallpaper, Display Settings |
-| **F2** / **Delete** | Rename / move to the Trash |
+| **F2** / **Delete** | Rename / move a desktop item to the Trash |
 | Drag files in from File Explorer | Put them on the desktop |
 
 ### Settings
