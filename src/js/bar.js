@@ -1,5 +1,5 @@
 import { Glass } from './glass.js';
-import { invoke, listen, wallpaperBackdrop, applyTheme, setText, setHTML, prop } from './common.js';
+import { invoke, listen, menu, wallpaperBackdrop, applyTheme, setText, setHTML, prop, clockLeft } from './common.js';
 import * as I from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +23,9 @@ listen('panels:state', (e) => { state = e.payload; apply(state); });
 
 function apply(s) {
   setText($('app'), s.fgName || 'Desktop');
+  prop($('awakeIt'), 'hidden', !s.awake);
+  prop($('timerIt'), 'hidden', !s.timer);
+  tickTimer();
 
   const n = s.net || {};
   if (n.kind === 'wifi') setHTML($('net'), I.wifi(n.bars, !n.internet));
@@ -79,6 +82,88 @@ setInterval(clock, 1000);
 
 $('orb').addEventListener('click', () => invoke('open_start'));
 $('app').addEventListener('click', () => invoke('toggle_launcher'));
+
+// ---------------------------------------------------------------- timer and keep awake
+
+setHTML($('awake'), I.cup());
+
+/** The countdown, with a ring that empties as the time runs out. */
+function tickTimer() {
+  const t = state?.timer;
+  if (!t) return;
+  const left = t.end - Date.now();
+  setText($('timerT'), clockLeft(left));
+  const f = Math.max(0, Math.min(1, left / (t.secs * 1000)));
+  const r = 6.2, c = 2 * Math.PI * r;
+  setHTML($('timerR'), `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="${r}" class="track"/><circle cx="8" cy="8" r="${r}" class="left" stroke-dasharray="${(c * f).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 8 8)"/></svg>`);
+  prop($('timerIt'), 'title', t.label ? `${t.label}: ${clockLeft(left)} left` : `${clockLeft(left)} left`);
+}
+setInterval(tickTimer, 250);
+
+async function popup(items) {
+  const { Menu, MenuItem, CheckMenuItem, PredefinedMenuItem } = menu;
+  const list = [];
+  for (const it of items) {
+    if (it === '-') list.push(await PredefinedMenuItem.new({ item: 'Separator' }));
+    else if ('checked' in it) list.push(await CheckMenuItem.new(it));
+    else list.push(await MenuItem.new(it));
+  }
+  const m = await Menu.new({ items: list });
+  await m.popup();
+}
+
+$('timerIt').addEventListener('click', () => {
+  const t = state?.timer;
+  if (!t) return;
+  popup([
+    { text: `${t.label ? `${t.label}: ` : ''}${clockLeft(t.end - Date.now())} left`, enabled: false },
+    '-',
+    { text: 'Add 1 minute', action: () => invoke('timer_add', { secs: 60 }) },
+    { text: 'Add 5 minutes', action: () => invoke('timer_add', { secs: 300 }) },
+    '-',
+    { text: 'Cancel timer', action: () => invoke('timer_cancel') },
+  ]);
+});
+
+$('awakeIt').addEventListener('click', () => popup([
+  { text: 'Keep awake is on', enabled: false },
+  { text: 'The screen stays on and the computer won\'t sleep', enabled: false },
+  '-',
+  { text: 'Turn off Keep awake', action: () => invoke('set_awake', { on: false }) },
+]));
+
+// ---------------------------------------------------------------- app menu
+
+// Right-click the app's name: its windows, and minimise, close or quit.
+$('app').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const s = state;
+  if (!s?.fgKey) return;
+  const wins = (s.windows || []).filter((w) => w.key === s.fgKey);
+  const front = s.fgHwnd && wins.some((w) => w.hwnd === s.fgHwnd) ? s.fgHwnd : 0;
+  const cut = (t) => (t.length > 60 ? `${t.slice(0, 57)}...` : t);
+  const items = [{ text: s.fgName, enabled: false }];
+  if (wins.length > 1) {
+    items.push('-');
+    for (const w of wins.slice(0, 10)) {
+      items.push({ text: cut(w.title || s.fgName), checked: w.hwnd === front, action: () => invoke('focus_window', { hwnd: w.hwnd }) });
+    }
+  }
+  items.push('-');
+  items.push({ text: 'New window', action: () => invoke('launch', { id: s.fgKey }) });
+  if (front) {
+    items.push({ text: 'Minimise', action: () => invoke('minimize_window', { hwnd: front }) });
+    items.push({ text: 'Close window', action: () => invoke('close_window', { hwnd: front }) });
+  }
+  if (wins.length) {
+    items.push('-');
+    items.push({
+      text: wins.length > 1 ? `Quit ${s.fgName} (${wins.length} windows)` : `Quit ${s.fgName}`,
+      action: () => wins.forEach((w) => invoke('close_window', { hwnd: w.hwnd })),
+    });
+  }
+  popup(items);
+});
 for (const id of ['netIt', 'volIt', 'batIt']) {
   $(id).addEventListener('click', () => invoke('toggle_cc', { view: 'main' }));
 }

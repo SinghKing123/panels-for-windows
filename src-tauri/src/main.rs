@@ -9,6 +9,7 @@ mod peek;
 mod shell;
 mod switcher;
 mod sys;
+mod tools;
 mod tray;
 mod wifi;
 mod win;
@@ -232,17 +233,22 @@ fn autohide(app: &AppHandle) -> (bool, bool) {
 /// windows short of it; an auto-hiding one floats over them instead.
 pub fn layout_all(app: &AppHandle) {
     let (bar_auto, dock_auto) = autohide(app);
+    win::clear_work_areas();
     for s in strips() {
         let m = s.mon;
         let bh = (BAR_H * m.scale).round() as i32;
         let dh = (DOCK_H * m.scale).round() as i32;
-        let rb = if bar_auto || m.fake {
+        // With the Windows taskbar hidden Explorer grants strips no room, so
+        // Panels sets the work area itself (below) and asks Explorer for
+        // nothing; with it showing, the strips are ordinary app bars.
+        let own_area = win::taskbar_hidden();
+        let rb = if bar_auto || m.fake || own_area {
             win::appbar_remove(s.bar_h);
             (m.x, m.y, m.w, bh)
         } else {
             win::appbar(s.bar_h, ABE_TOP, (m.x, m.y, m.w, bh))
         };
-        let rd = if dock_auto || m.fake {
+        let rd = if dock_auto || m.fake || own_area {
             win::appbar_remove(s.dock_h);
             (m.x, m.y + m.h - dh, m.w, dh)
         } else {
@@ -253,6 +259,11 @@ pub fn layout_all(app: &AppHandle) {
         for _ in 0..2 {
             win::place(s.bar_h, rb.0, rb.1, rb.2, rb.3);
             win::place(s.dock_h, rd.0, rd.1, rd.2, rd.3);
+        }
+        if !m.fake {
+            let top = if bar_auto { 0 } else { bh };
+            let bottom = if dock_auto { 0 } else { dh };
+            win::ensure_work_area(m.rect(), (m.x, m.y + top, m.x + m.w, m.y + m.h - bottom));
         }
     }
     layout_desktop(app);
@@ -480,6 +491,10 @@ pub fn osd_volume(app: &AppHandle, v: f32, muted: bool) {
 
 /// The pop-up low in the middle of the screen: the volume, or a short note.
 fn osd_show(app: &AppHandle, info: serde_json::Value) {
+    osd_show_for(app, info, 1600);
+}
+
+fn osd_show_for(app: &AppHandle, info: serde_json::Value, ms: u64) {
     let Some(w) = app.get_webview_window("osd") else { return };
     let h = hwnd_of(&w);
     let gen = OSD_GEN.fetch_add(1, Ordering::SeqCst) + 1;
@@ -503,7 +518,7 @@ fn osd_show(app: &AppHandle, info: serde_json::Value) {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1600));
+        std::thread::sleep(std::time::Duration::from_millis(ms));
         if OSD_GEN.load(Ordering::SeqCst) != gen {
             return;
         }
@@ -594,6 +609,61 @@ fn focus_window(hwnd: isize) {
 #[tauri::command]
 fn close_window(hwnd: isize) {
     win::close(hwnd);
+}
+
+#[tauri::command]
+fn minimize_window(hwnd: isize) {
+    win::minimize(hwnd);
+}
+
+/// The apps playing sound. Async: the answer comes from the system thread.
+#[tauri::command(async)]
+fn mixer_list(sh: tauri::State<'_, Shared>) -> Vec<sys::AppSound> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    sys_send(&sh, sys::Cmd::Mixer(tx));
+    rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap_or_default()
+}
+
+#[tauri::command]
+fn mixer_volume(sh: tauri::State<Shared>, key: String, v: f32) {
+    sys_send(&sh, sys::Cmd::MixerVolume(key, v));
+}
+
+#[tauri::command]
+fn mixer_mute(sh: tauri::State<Shared>, key: String, m: bool) {
+    sys_send(&sh, sys::Cmd::MixerMute(key, m));
+}
+
+#[tauri::command]
+fn set_awake(sh: tauri::State<Shared>, on: bool) {
+    tools::set_awake(on);
+    sys_send(&sh, sys::Cmd::Refresh);
+}
+
+#[tauri::command]
+fn timer_start(app: AppHandle, sh: tauri::State<Shared>, secs: u64, label: Option<String>) {
+    tools::start_timer(&app, secs, label.unwrap_or_default());
+    sys_send(&sh, sys::Cmd::Refresh);
+}
+
+#[tauri::command]
+fn timer_add(app: AppHandle, sh: tauri::State<Shared>, secs: i64) {
+    tools::add_time(&app, secs);
+    sys_send(&sh, sys::Cmd::Refresh);
+}
+
+#[tauri::command]
+fn timer_cancel(sh: tauri::State<Shared>) {
+    tools::cancel_timer();
+    sys_send(&sh, sys::Cmd::Refresh);
+}
+
+/// The timer ran out: a note low on the screen (the timer's thread chimes).
+pub fn timer_done(app: &AppHandle, label: &str) {
+    osd_show_for(app, serde_json::json!({ "kind": "timer", "label": label }), 6000);
+    if let Some(sh) = app.try_state::<Shared>() {
+        sys_send(&sh, sys::Cmd::Refresh);
+    }
 }
 
 fn sys_send(sh: &Shared, c: sys::Cmd) {
@@ -702,6 +772,7 @@ fn set_taskbar_hidden(app: AppHandle, sh: tauri::State<Shared>, hidden: bool) {
     if hidden {
         win::hide_taskbar();
     } else {
+        win::release_work_areas();
         win::restore_taskbar();
     }
     {
@@ -1415,6 +1486,7 @@ fn cleanup(app: &AppHandle) {
         win::appbar_remove(s.bar_h);
         win::appbar_remove(s.dock_h);
     }
+    win::release_work_areas();
     win::restore_taskbar();
     // Without Panels there's no Trash in a Dock, so the Recycle Bin comes back.
     if let Some(sh) = app.try_state::<Shared>() {
@@ -1524,6 +1596,7 @@ fn main() {
     let default_hook = std::panic::take_hook();
     let crash_dir = dir.clone();
     std::panic::set_hook(Box::new(move |info| {
+        win::release_work_areas();
         win::restore_taskbar();
         crash_note(&crash_dir, &info.to_string());
         default_hook(info);
@@ -1679,6 +1752,14 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            minimize_window,
+            mixer_list,
+            mixer_volume,
+            mixer_mute,
+            set_awake,
+            timer_start,
+            timer_add,
+            timer_cancel,
             get_layout,
             get_state,
             list_apps,

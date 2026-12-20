@@ -5,7 +5,7 @@
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use windows::core::{w, BOOL, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -745,7 +745,81 @@ pub fn appbar(h: H, edge: u32, rc: (i32, i32, i32, i32)) -> (i32, i32, i32, i32)
             d.rc.top = d.rc.bottom - rc.3;
         }
         SHAppBarMessage(ABM_SETPOS, &mut d);
-        (d.rc.left, d.rc.top, d.rc.right - d.rc.left, d.rc.bottom - d.rc.top)
+        let got = (d.rc.left, d.rc.top, d.rc.right - d.rc.left, d.rc.bottom - d.rc.top);
+        // Explorer may grant nothing (it does while its own taskbar is set
+        // to hide); the strip still goes where it was asked for.
+        if got.2 <= 0 || got.3 != rc.3 {
+            rc
+        } else {
+            got
+        }
+    }
+}
+
+/// Work areas Panels set itself: each screen (x, y, w, h) and the area it
+/// wants there (left, top, right, bottom).
+static WORK: Mutex<Vec<((i32, i32, i32, i32), (i32, i32, i32, i32))>> = Mutex::new(Vec::new());
+
+fn set_work_area(r: (i32, i32, i32, i32)) {
+    let mut rc = RECT { left: r.0, top: r.1, right: r.2, bottom: r.3 };
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_SETWORKAREA,
+            0,
+            Some(&mut rc as *mut RECT as *mut c_void),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+}
+
+/// Forget the screens (they are about to be laid out again).
+pub fn clear_work_areas() {
+    WORK.lock().unwrap().clear();
+}
+
+/// Make a screen's work area (the part maximised apps get) `want`. While its
+/// taskbar is set to hide, Explorer grants other strips no room, so a
+/// reserved bar and Dock wouldn't keep apps out from under them; Panels sets
+/// the area itself instead. Only while the Windows taskbar is hidden: with it
+/// showing, Explorer looks after the area as usual.
+pub fn ensure_work_area(mon: (i32, i32, i32, i32), want: (i32, i32, i32, i32)) {
+    if !TASKBAR_HIDDEN.load(Ordering::SeqCst) {
+        return;
+    }
+    {
+        let mut w = WORK.lock().unwrap();
+        w.retain(|(m, _)| *m != mon);
+        w.push((mon, want));
+    }
+    if work_area_at(mon.0 + mon.2 / 2, mon.1 + mon.3 / 2) != want {
+        set_work_area(want);
+    }
+}
+
+/// Explorer puts its own idea of the work area back now and then (a setting
+/// changes, a screen wakes up); put Panels' back.
+pub fn enforce_work_areas() {
+    if !TASKBAR_HIDDEN.load(Ordering::SeqCst) {
+        return;
+    }
+    let list = WORK.lock().unwrap().clone();
+    for (mon, want) in list {
+        let now = work_area_at(mon.0 + mon.2 / 2, mon.1 + mon.3 / 2);
+        if now != want {
+            set_work_area(want);
+            // Apps maximised meanwhile took Explorer's area; fit them again.
+            refit_windows(std::process::id(), mon, now, want);
+        }
+    }
+}
+
+/// Quitting: every screen gets its whole area back (Explorer then makes room
+/// for its own taskbar again).
+pub fn release_work_areas() {
+    // Also called from the panic hook, so a poisoned lock is still read.
+    let list: Vec<_> = WORK.lock().unwrap_or_else(|p| p.into_inner()).drain(..).collect();
+    for (mon, _) in list {
+        set_work_area((mon.0, mon.1, mon.0 + mon.2, mon.1 + mon.3));
     }
 }
 

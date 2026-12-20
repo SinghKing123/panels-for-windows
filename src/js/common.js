@@ -110,3 +110,10 @@ export function throttle(fn, ms) {
     else if (!timer) timer = setTimeout(run, ms - (now - last));
   };
 }
+
+/** Time left on a timer, from milliseconds: "4:05" or "1:02:00". */
+export function clockLeft(ms) {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+}

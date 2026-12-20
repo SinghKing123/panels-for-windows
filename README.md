@@ -27,14 +27,19 @@ Built with [Tauri 2](https://tauri.app) and Rust. The glass is a WebGL shader.
 
 - **Top bar**: Start button, the name of the app in front, your apps' tray
   icons (Discord, Steam, Bluetooth...), Wi-Fi, sound, battery and the clock.
+  Right-click the app's name for its windows, Minimise, Close and Quit. A
+  running timer counts down here too.
 - **Dock**: pinned and open apps, as many as you like, with a Trash. Rest the
   pointer on an open app to see a live preview of each of its windows.
 - **Start menu** on the Windows key: pinned apps, recent files, All apps,
   your name, and Lock / Sleep / Restart / Shut down / Sign out.
-- **Search** (Win+S or Alt+Space): apps, settings, files, sums and the web.
+- **Search** (Win+S or Alt+Space): apps, settings, files, open windows (type
+  part of a tab's or document's name to go to it), sums, unit conversions
+  ("5 km in miles", "70f", "2 cups in ml"), timers ("timer 10 min") and the web.
 - **Alt+Tab** with live previews of every window.
 - **Control Center** (Win+A, or click Wi-Fi, sound or battery): Wi-Fi with a
-  network list and password entry, Bluetooth, dark mode, sound and screen
+  network list and password entry, Bluetooth, dark mode, Keep awake (no sleep,
+  screen stays on), a timer, sound with a volume for each app, screen
   brightness, what's playing, wallpaper, power buttons.
 - **Calendar** from the clock.
 - **Volume pop-up** for the volume keys.
@@ -68,6 +73,9 @@ powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
 | **Alt+Tab** (hold Alt, tap Tab) | Switch windows; Shift+Tab goes back, arrows move, Delete closes the selected window, Esc cancels |
 | Volume keys | Change the volume (2% a step) |
 | Click / right-click a tray icon in the bar | The same as on the Windows taskbar |
+| Right-click the app name in the bar | The app's windows, New window, Minimise, Close window, Quit |
+| Type `timer 10 min` in search, or click Timer in Control Center | Start a timer; it counts down in the bar and chimes at the end. Click it in the bar to add time or cancel |
+| Click **Apps** on the Sound slider in Control Center | A volume slider for each app playing sound; click an app's icon to mute it |
 | **Win+Shift+F11** | Switch between apps filling the screen and apps fitting between the bar and the Dock |
 | Push the pointer against the bottom of the screen | Bring the Dock up over a full-screen app |
 | Rest the pointer on an open app in the Dock | Live previews of its windows; click one to go to it, × or middle-click to close it |
@@ -100,7 +108,9 @@ call the Dock back over the app. The top bar doesn't come back that way; it
 returns once the top of the screen is clear.
 
 **Fit between the bars.** The bar and Dock never move. Maximised apps, and
-apps snapped to one side, shrink to fit in the space between them.
+apps snapped to one side, shrink to fit in the space between them. (Explorer
+gives other bars no room while its own taskbar is hidden, so Panels sets the
+usable screen area itself, and hands the whole screen back when it quits.)
 
 ### The tour
 

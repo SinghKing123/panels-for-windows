@@ -1,5 +1,5 @@
 import { Glass, luminance } from './glass.js';
-import { invoke, listen, loadSnapshot, applyTheme, setText, setHTML, throttle, prop } from './common.js';
+import { invoke, listen, menu, loadSnapshot, applyTheme, setText, setHTML, throttle, prop, iconUrl, clockLeft } from './common.js';
 import * as I from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +28,9 @@ setHTML($('calPrev'), I.back());
 setHTML($('calNext'), I.forward());
 setHTML($('wBack'), I.back());
 setHTML($('sBack'), I.back());
+setHTML($('xBack'), I.back());
+setHTML($('awakeI'), I.cup());
+setHTML($('timerI'), I.timer());
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -41,6 +44,7 @@ function show(v) {
   if (v === 'wifi') loadNets(true);
   if (v === 'settings') showOpts();
   if (v === 'main') loadWalls();
+  if (v === 'mixer') loadMixer(true);
   glass.kick(700);
 }
 listen('cc:view', (e) => show(e.payload));
@@ -100,6 +104,10 @@ function apply(s) {
   $('darkI').classList.toggle('on', !!s.dark);
   setText($('darkS'), s.dark ? 'On' : 'Off');
 
+  $('awakeI').classList.toggle('on', !!s.awake);
+  setText($('awakeS'), s.awake ? 'On' : 'Off');
+  tickTimer();
+
   const b = s.battery || {};
   prop($('batT'), 'hidden', !b.present);
   setHTML($('batI'), I.battery(b.percent || 0, b.charging, (b.percent || 0) <= 15));
@@ -109,6 +117,8 @@ function apply(s) {
 
   vol.set(s.muted ? 0 : s.volume);
   setHTML($('volI'), I.volume(s.volume, s.muted));
+  master.set(s.muted ? 0 : s.volume);
+  setHTML($('xMasterI'), I.volume(s.volume, s.muted));
   prop($('briT'), 'hidden', s.brightness == null);
   if (s.brightness != null) bri.set(s.brightness / 100);
 
@@ -147,6 +157,103 @@ $('darkT').addEventListener('click', () => {
   invoke('set_dark', { on });
 });
 $('batT').addEventListener('click', () => go('ms-settings:powersleep'));
+$('awakeT').addEventListener('click', () => {
+  const on = !state?.awake;
+  $('awakeI').classList.toggle('on', on);
+  setText($('awakeS'), on ? 'On' : 'Off');
+  invoke('set_awake', { on });
+});
+
+// ---------------------------------------------------------------- timer
+
+function tickTimer() {
+  const t = state?.timer;
+  $('timerI').classList.toggle('on', !!t);
+  setText($('timerN'), t?.label || 'Timer');
+  setText($('timerS'), t ? `${clockLeft(t.end - Date.now())} left` : 'Off');
+}
+setInterval(() => { if (state?.timer) tickTimer(); }, 250);
+
+async function popup(items) {
+  const { Menu, MenuItem, PredefinedMenuItem } = menu;
+  const list = [];
+  for (const it of items) list.push(it === '-' ? await PredefinedMenuItem.new({ item: 'Separator' }) : await MenuItem.new(it));
+  await (await Menu.new({ items: list })).popup();
+}
+
+$('timerT').addEventListener('click', () => {
+  if (state?.timer) {
+    popup([
+      { text: 'Add 1 minute', action: () => invoke('timer_add', { secs: 60 }) },
+      { text: 'Add 5 minutes', action: () => invoke('timer_add', { secs: 300 }) },
+      '-',
+      { text: 'Cancel timer', action: () => invoke('timer_cancel') },
+    ]);
+    return;
+  }
+  const start = (m) => ({ text: m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${m / 60} hour`, action: () => invoke('timer_start', { secs: m * 60 }) });
+  popup([
+    { text: 'Start a timer', enabled: false },
+    '-',
+    ...[1, 3, 5, 10, 15, 25, 30, 45, 60].map(start),
+    '-',
+    { text: 'Other lengths: type "timer 20 min" in search', enabled: false },
+  ]);
+});
+
+// ---------------------------------------------------------------- volume for each app
+
+const master = slider($('xMaster'), throttle((v) => {
+  invoke('set_volume', { v });
+  setHTML($('xMasterI'), I.volume(v, false));
+  setHTML($('volI'), I.volume(v, false));
+  vol.set(v);
+}, 40));
+let mixRows = new Map();
+let mixKeys = '';
+
+async function loadMixer(fresh) {
+  if (view !== 'mixer') return;
+  const list = await invoke('mixer_list');
+  if (view !== 'mixer') return;
+  const keys = list.map((a) => a.key).join('|');
+  const box = $('mix');
+  if (fresh || keys !== mixKeys) {
+    mixKeys = keys;
+    mixRows = new Map();
+    box.innerHTML = list.length ? '' : '<div class="empty">No apps are playing sound.</div>';
+    for (const a of list) {
+      const row = document.createElement('div');
+      row.className = 'mx';
+      const sys = a.key === 'sys:sounds';
+      row.innerHTML = `<button class="mxi" title="Mute or unmute">${sys ? I.volume(1, false) : `<img src="${iconUrl(a.key, 48)}" alt="">`}</button>`
+        + `<span class="mxb"><span class="mxn">${esc(a.name)}</span><span class="slider small"><span class="fill"></span></span></span>`;
+      const s = slider(row.querySelector('.slider'), throttle((v) => {
+        invoke('mixer_volume', { key: a.key, v });
+        if (v > 0) row.classList.remove('muted');
+      }, 40));
+      row.querySelector('.mxi').addEventListener('click', () => {
+        const m = !row.classList.contains('muted');
+        row.classList.toggle('muted', m);
+        invoke('mixer_mute', { key: a.key, m });
+      });
+      box.appendChild(row);
+      mixRows.set(a.key, { row, s });
+    }
+  }
+  for (const a of list) {
+    const r = mixRows.get(a.key);
+    if (!r || r.s.dragging) continue;
+    r.s.set(a.vol);
+    r.row.classList.toggle('muted', a.muted);
+    r.row.classList.toggle('idle', !a.active);
+  }
+  glass.kick(300);
+}
+setInterval(() => loadMixer(false), 1500);
+$('mixB').addEventListener('click', () => show('mixer'));
+$('xBack').addEventListener('click', () => show('main'));
+$('xSet').addEventListener('click', () => go('ms-settings:apps-volume'));
 $('setB').addEventListener('click', () => go('ms-settings:'));
 $('panB').addEventListener('click', () => show('settings'));
 $('mPlay').addEventListener('click', () => invoke('media', { op: 'toggle' }));

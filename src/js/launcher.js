@@ -1,5 +1,5 @@
 import { Glass, luminance } from './glass.js';
-import { invoke, listen, menu, loadSnapshot, applyTheme, iconUrl } from './common.js';
+import { invoke, listen, menu, loadSnapshot, applyTheme, iconUrl, clockLeft } from './common.js';
 import * as I from './icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -162,6 +162,150 @@ function calc(src) {
 }
 const fmt = (v) => (Math.abs(v) >= 1e15 || (Math.abs(v) < 1e-6 && v !== 0) ? v.toExponential(6) : String(+v.toPrecision(12)));
 
+// ---------------------------------------------------------------- unit conversion
+
+const UNITS = (() => {
+  const u = new Map();
+  // Each unit: its kind, its size in that kind's base unit, the symbol shown.
+  // "cup|cups": the symbol for one, and for any other number.
+  const add = (kind, f, sym, ...names) => {
+    const [one, many = one] = sym.split('|');
+    for (const n of [one.toLowerCase(), many.toLowerCase(), ...names]) u.set(n, { kind, f, one, many });
+  };
+  add('len', 0.001, 'mm', 'millimetre', 'millimetres', 'millimeter', 'millimeters');
+  add('len', 0.01, 'cm', 'centimetre', 'centimetres', 'centimeter', 'centimeters');
+  add('len', 1, 'm', 'metre', 'metres', 'meter', 'meters');
+  add('len', 1000, 'km', 'kms', 'kilometre', 'kilometres', 'kilometer', 'kilometers');
+  add('len', 0.0254, 'in', 'inch', 'inches', '"');
+  add('len', 0.3048, 'ft', 'foot', 'feet', "'");
+  add('len', 0.9144, 'yd', 'yard', 'yards');
+  add('len', 1609.344, 'mi', 'mile', 'miles');
+  add('mass', 1e-6, 'mg', 'milligram', 'milligrams');
+  add('mass', 0.001, 'g', 'gram', 'grams');
+  add('mass', 1, 'kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms');
+  add('mass', 1000, 't', 'tonne', 'tonnes');
+  add('mass', 0.028349523125, 'oz', 'ounce', 'ounces');
+  add('mass', 0.45359237, 'lb', 'lbs', 'pound', 'pounds');
+  add('mass', 6.35029318, 'st', 'stone', 'stones');
+  add('vol', 0.001, 'ml', 'millilitre', 'millilitres', 'milliliter', 'milliliters');
+  add('vol', 1, 'L', 'l', 'litre', 'litres', 'liter', 'liters');
+  add('vol', 0.00492892, 'tsp', 'teaspoon', 'teaspoons');
+  add('vol', 0.0147868, 'tbsp', 'tablespoon', 'tablespoons');
+  add('vol', 0.0295735, 'fl oz', 'floz', 'fluid ounce', 'fluid ounces');
+  add('vol', 0.236588, 'cup|cups');
+  add('vol', 0.473176, 'pt', 'pint', 'pints');
+  add('vol', 0.946353, 'qt', 'quart', 'quarts');
+  add('vol', 3.78541, 'gal', 'gallon', 'gallons');
+  add('speed', 1, 'm/s', 'mps');
+  add('speed', 1 / 3.6, 'km/h', 'kmh', 'kph', 'kmph');
+  add('speed', 0.44704, 'mph');
+  add('speed', 0.514444, 'knot|knots', 'kn');
+  add('area', 1, 'm²', 'm2', 'sq m', 'square metres', 'square meters');
+  add('area', 0.09290304, 'sq ft', 'ft2', 'ft²', 'square feet');
+  add('area', 4046.8564, 'acre|acres');
+  add('area', 10000, 'ha', 'hectare', 'hectares');
+  add('area', 1e6, 'km²', 'km2', 'sq km');
+  add('data', 1, 'byte|bytes');
+  add('data', 1e3, 'KB', 'kilobyte', 'kilobytes');
+  add('data', 1e6, 'MB', 'megabyte', 'megabytes');
+  add('data', 1e9, 'GB', 'gigabyte', 'gigabytes');
+  add('data', 1e12, 'TB', 'terabyte', 'terabytes');
+  add('data', 1024, 'KiB');
+  add('data', 1024 ** 2, 'MiB');
+  add('data', 1024 ** 3, 'GiB');
+  add('data', 1024 ** 4, 'TiB');
+  add('time', 1, 's', 'sec', 'secs', 'second', 'seconds');
+  add('time', 60, 'min', 'mins', 'minute', 'minutes');
+  add('time', 3600, 'h', 'hr', 'hrs', 'hour', 'hours');
+  add('time', 86400, 'day|days');
+  add('time', 604800, 'week|weeks', 'wk');
+  add('time', 31557600, 'year|years', 'yr');
+  add('temp', 'c', '°C', 'c', 'celsius', 'centigrade');
+  add('temp', 'f', '°F', 'f', 'fahrenheit');
+  add('temp', 'k', 'K', 'k', 'kelvin');
+  return u;
+})();
+
+const unit = (t) => UNITS.get(t.trim().toLowerCase().replace(/^deg(rees)?\s*/, '').replace(/\.$/, ''));
+
+function toKelvin(v, u) { return u === 'c' ? v + 273.15 : u === 'f' ? (v - 32) * 5 / 9 + 273.15 : v; }
+function fromKelvin(v, u) { return u === 'c' ? v - 273.15 : u === 'f' ? (v - 273.15) * 9 / 5 + 32 : v; }
+
+const nice = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e12 || (a < 1e-4 && a !== 0)) return v.toExponential(4);
+  return (+v.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 });
+};
+
+/** "5 km in miles", "70 f to c", "2 cups in ml", "70f": the answer, or null. */
+function convert(raw) {
+  const s = raw.trim().toLowerCase();
+  let m = /^(-?\d[\d,]*(?:\.\d+)?|-?\.\d+)\s*(.+?)\s+(?:to|in|into|as|=|->)\s+(.+)$/.exec(s);
+  let a, b, n;
+  if (m) {
+    n = parseFloat(m[1].replace(/,/g, ''));
+    a = unit(m[2]);
+    b = unit(m[3]);
+  } else {
+    // Just a temperature: show it the other way round.
+    m = /^(-?\d+(?:\.\d+)?)\s*°?\s*(c|f)$/.exec(s);
+    if (!m) return null;
+    n = parseFloat(m[1]);
+    a = unit(m[2]);
+    b = unit(m[2] === 'c' ? 'f' : 'c');
+  }
+  if (!a || !b || a.kind !== b.kind || !isFinite(n)) return null;
+  let v = a.kind === 'temp' ? fromKelvin(toKelvin(n, a.f), b.f) : (n * a.f) / b.f;
+  if (a.kind === 'temp') v = Math.round(v * 100) / 100;
+  const show = (x, u) => {
+    const sym = Math.abs(x) === 1 ? u.one : u.many;
+    return `${nice(x)}${sym.startsWith('°') ? '' : ' '}${sym}`;
+  };
+  return { text: `${show(n, a)} = ${show(v, b)}`, value: nice(v).replace(/,/g, '') };
+}
+
+// ---------------------------------------------------------------- timer
+
+/** "10", "10 min", "1h 30m", "90s", "1:30": seconds (a bare number is minutes). */
+function duration(t) {
+  t = t.trim().replace(/^for\s+/, '');
+  let m = /^(\d+):(\d{1,2})(?::(\d{1,2}))?\b(.*)$/.exec(t);
+  if (m) return { secs: m[3] ? +m[1] * 3600 + +m[2] * 60 + +m[3] : +m[1] * 60 + +m[2], rest: m[4] };
+  let total = 0, any = false;
+  const rest = t.replace(/(\d+(?:\.\d+)?)\s*-?\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/g, (_, n, u) => {
+    any = true;
+    total += parseFloat(n) * (u[0] === 'h' ? 3600 : u[0] === 'm' ? 60 : 1);
+    return ' ';
+  });
+  if (any) return { secs: Math.round(total), rest };
+  m = /^(\d+(?:\.\d+)?)\b(.*)$/.exec(t);
+  if (m) return { secs: Math.round(parseFloat(m[1]) * 60), rest: m[2] };
+  return null;
+}
+
+/** "timer 10 min", "10 min timer", "set a timer for 25 minutes tea". */
+function timerQuery(raw) {
+  const s = raw.trim().toLowerCase();
+  let body;
+  let m = /^(?:set\s+(?:a\s+)?)?timer\b(.*)$/.exec(s);
+  if (m) body = m[1];
+  else if ((m = /^(.*\S)\s+timer$/.exec(s))) body = m[1];
+  else return null;
+  if (!body.trim()) return { secs: 0, label: '' };
+  const d = duration(body);
+  if (!d || d.secs <= 0) return null;
+  const label = d.rest.replace(/\b(and|for|a|an)\b/g, ' ').replace(/^[\s\-:,.]+|[\s\-:,.]+$/g, '').replace(/\s+/g, ' ').trim();
+  // Keep the label as typed (not lower-cased).
+  const at = label ? raw.toLowerCase().lastIndexOf(label) : -1;
+  return { secs: Math.min(d.secs, 24 * 3600), label: at >= 0 ? raw.slice(at, at + label.length) : label };
+}
+
+function spoken(secs) {
+  const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+  const part = (n, w) => (n ? `${n} ${w}${n === 1 ? '' : 's'}` : '');
+  return [part(h, 'hour'), part(m, 'minute'), part(s, 'second')].filter(Boolean).join(' ');
+}
+
 // ---------------------------------------------------------------- results
 
 function suggestions() {
@@ -186,6 +330,25 @@ function results(raw) {
   if (c !== null) {
     out.push({ kind: 'calc', key: 'calc', title: `= ${fmt(c)}`, sub: 'Enter copies the answer', icon: I.calc, cls: 'calc', run: () => copy(fmt(c)) });
   }
+  const cv = convert(raw);
+  if (cv) {
+    out.push({ kind: 'calc', key: 'conv', title: esc(cv.text), sub: 'Enter copies the answer', icon: I.swap, cls: 'calc', run: () => copy(cv.value) });
+  }
+  const tq = timerQuery(raw);
+  const running = state?.timer;
+  if (tq && running && !tq.secs) {
+    const left = clockLeft(running.end - Date.now());
+    out.push({ kind: 'sym', key: 'timer-add', title: 'Add a minute to the timer', sub: `${left} left`, icon: I.timer, cls: 'sys', run: () => { invoke('timer_add', { secs: 60 }); close(); } });
+    out.push({ kind: 'sym', key: 'timer-stop', title: 'Cancel the timer', sub: `${left} left`, icon: I.timer, cls: 'sys', run: () => { invoke('timer_cancel'); close(); } });
+  } else if (tq) {
+    const secs = tq.secs || 300;
+    const sub = tq.secs ? 'It counts down in the top bar' : 'Or type how long: timer 25 min, timer 1:30';
+    out.push({
+      kind: 'sym', key: 'timer', title: `Start a timer for ${spoken(secs)}${tq.label ? ` (${esc(tq.label)})` : ''}`,
+      sub: running ? 'Replaces the timer that is running' : sub, icon: I.timer, cls: 'sys',
+      run: () => { invoke('timer_start', { secs, label: tq.label || null }); close(); },
+    });
+  }
   const scored = [];
   for (const a of apps) {
     const s = score(a.name, query);
@@ -205,6 +368,24 @@ function results(raw) {
       if (confirmKey === sy.op) sub = `Press Enter again to ${sy.name.toLowerCase()}`;
       scored.push({ s: s - 8, it: { kind: 'sym', key: sy.op, title: mark(sy.name, query), sub, icon: sy.icon, cls: confirmKey === sy.op ? 'warn' : 'sys', run: () => runSystem(sy) } });
     }
+  }
+  // Open windows, by title: type part of a tab's or document's name to go to it.
+  if (query.length >= 2) {
+    const wins = [];
+    for (const w of state?.windows || []) {
+      const title = shortTitle(w);
+      if (!title) continue;
+      const s = score(title, query);
+      if (s > 0) {
+        wins.push({ s: s - 12, it: {
+          kind: 'win', key: w.key, title: mark(title, query),
+          sub: `${esc(w.name)} window${w.min ? ' (minimised)' : ''}. Enter switches to it`,
+          run: () => switchTo(w.hwnd),
+        } });
+      }
+    }
+    wins.sort((a, b) => b.s - a.s);
+    scored.push(...wins.slice(0, 4));
   }
   scored.sort((a, b) => b.s - a.s);
   out.push(...scored.slice(0, files.length && filesFor === raw.trim() ? 5 : 7).map((x) => x.it));
@@ -226,12 +407,22 @@ function results(raw) {
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+/** A window's title without the app's name on the end ("Inbox - Google Chrome"). */
+function shortTitle(w) {
+  let t = (w.title || '').trim();
+  for (const sep of [' - ', ' — ', ' | ']) {
+    if (w.name && t.toLowerCase().endsWith(`${sep}${w.name}`.toLowerCase())) t = t.slice(0, t.length - sep.length - w.name.length);
+  }
+  return t.trim() || w.title;
+}
+function switchTo(hwnd) { close(); setTimeout(() => invoke('focus_window', { hwnd }), 120); }
+
 // Files come from Windows' search index a moment after typing stops.
 let fileTimer = 0;
 function askFiles() {
   clearTimeout(fileTimer);
   const raw = q.value.trim();
-  if (raw.length < 2 || calc(raw) !== null) { files = []; filesFor = ''; return; }
+  if (raw.length < 2 || calc(raw) !== null || convert(raw) || timerQuery(raw)) { files = []; filesFor = ''; return; }
   fileTimer = setTimeout(async () => {
     const found = await invoke('search_files', { q: raw });
     if (q.value.trim() !== raw) return;
@@ -265,7 +456,7 @@ function render() {
     items = results(raw);
     grid.innerHTML = '';
     list.innerHTML = items.map((it, i) => {
-      const ic = it.kind === 'app' || it.kind === 'file'
+      const ic = it.kind === 'app' || it.kind === 'file' || it.kind === 'win'
         ? `<span class="ri"><img src="${iconUrl(it.key, 64)}" alt=""></span>`
         : `<span class="ri sym ${it.cls || ''}">${it.icon()}</span>`;
       return `<div class="row ${it.kind}${i === sel ? ' sel' : ''}" data-i="${i}">${ic}<span class="rt"><span class="t">${it.title}</span>${it.sub ? `<span class="s">${it.sub}</span>` : ''}</span><span class="rk">Enter</span></div>`;

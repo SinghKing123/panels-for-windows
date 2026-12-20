@@ -268,3 +268,24 @@ body.light .fill { background: rgba(255, 255, 255, 0.98); box-shadow: 0 0 0 0.5p
 .opt b { font-weight: 650; font-size: 12.5px; }
 .opt i { font-style: normal; font-weight: 450; font-size: 11.5px; color: var(--fg2); }
 #tourB { margin-right: auto; }
+
+/* ---------------------------------------------------------------- volume for each app */
+.wh.snd { margin-bottom: 4px; height: 18px; }
+.wh.snd .fb.mini { height: 18px; padding: 0 8px; font-size: 11px; }
+.mixl { max-height: 520px; }
+.mx { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 14px; }
+.mx.master { padding-bottom: 10px; margin-bottom: 4px; border-bottom: 0.5px solid var(--hl2); border-radius: 0; }
+.mxi { width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; transition: transform 0.25s var(--spring), opacity 0.2s; }
+.mxi:active { transform: scale(0.88); }
+.mxi img { width: 26px; height: 26px; display: block; }
+.mxi svg { width: 20px; height: 20px; }
+span.mxi { padding: 4px; }
+.mxb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.mxn { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slider.small { display: block; height: 18px; border-radius: 9px; }
+.slider.small .fill { min-width: 18px; border-radius: 9px; }
+.mx.muted .mxi { opacity: 0.4; }
+.mx.muted .mxi::after { content: ""; position: absolute; width: 30px; height: 2px; background: var(--fg); transform: rotate(-45deg); border-radius: 1px; }
+.mxi { position: relative; }
+.mx.muted .fill { opacity: 0.35; }
+.mx.idle .mxn { color: var(--fg2); }

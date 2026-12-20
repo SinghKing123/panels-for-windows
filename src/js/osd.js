@@ -1,5 +1,5 @@
 // The pop-up low on the screen: the volume (volume keys), or a short note
-// such as the full-screen mode after Win+Shift+F11.
+// such as the full-screen mode after Win+Shift+F11 or a timer running out.
 import { Glass, luminance } from './glass.js';
 import { listen, loadSnapshot, applyTheme } from './common.js';
 import * as I from './icons.js';
@@ -16,7 +16,13 @@ const FILL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const FIT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3.5h18M7 20.5h10"/><rect x="4" y="7" width="16" height="10" rx="2"/></svg>';
 
 function show(info) {
-  document.body.classList.toggle('note', info.kind === 'fit');
+  document.body.classList.toggle('note', info.kind === 'fit' || info.kind === 'timer');
+  if (info.kind === 'timer') {
+    $('ic').innerHTML = I.timer();
+    $('msg').textContent = info.label ? `Time's up: ${info.label}` : "Time's up";
+    glass.kick(400);
+    return;
+  }
   if (info.kind === 'fit') {
     $('ic').innerHTML = info.fit ? FIT : FILL;
     $('msg').textContent = info.fit ? 'Apps fit between the bars' : 'Apps fill the screen';

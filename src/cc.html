@@ -27,6 +27,16 @@
           <span class="circ" id="darkI"></span>
           <span class="tx"><span class="t">Dark mode</span><span class="s" id="darkS">Off</span></span>
         </button>
+        <button class="tile conn" id="awakeT" data-glass title="Keep the screen on and stop the computer sleeping">
+          <span class="circ" id="awakeI"></span>
+          <span class="tx"><span class="t">Keep awake</span><span class="s" id="awakeS">Off</span></span>
+        </button>
+      </div>
+      <div class="row2">
+        <button class="tile conn" id="timerT" data-glass>
+          <span class="circ" id="timerI"></span>
+          <span class="tx"><span class="t" id="timerN">Timer</span><span class="s" id="timerS">Off</span></span>
+        </button>
         <button class="tile conn" id="batT" data-glass>
           <span class="circ" id="batI"></span>
           <span class="tx"><span class="t" id="batP">--</span><span class="s" id="batS">Battery</span></span>
@@ -44,7 +54,7 @@
       </div>
 
       <div class="tile sl" data-glass>
-        <span class="lbl">Sound</span>
+        <div class="wh snd"><span class="lbl">Sound</span><button class="fb mini" id="mixB" title="The volume of each app">Apps</button></div>
         <div class="slider" id="volS"><div class="fill"></div><span class="sico" id="volI"></span></div>
       </div>
 
@@ -104,6 +114,22 @@
         </div>
         <div class="nets" id="nets"></div>
         <div class="lf"><button class="fb" id="wSet">More Wi-Fi settings</button></div>
+      </div>
+    </div>
+
+    <!-- Volume for each app -->
+    <div class="view" id="v-mixer" hidden>
+      <div class="tile list" data-glass>
+        <div class="lh">
+          <button class="nav" id="xBack"></button>
+          <span class="mt">Sound</span>
+        </div>
+        <div class="mx master">
+          <span class="mxi" id="xMasterI"></span>
+          <span class="mxb"><span class="mxn">All sound</span><span class="slider small" id="xMaster"><span class="fill"></span></span></span>
+        </div>
+        <div class="nets mixl" id="mix"></div>
+        <div class="lf"><button class="fb" id="xSet">Sound settings</button></div>
       </div>
     </div>
 

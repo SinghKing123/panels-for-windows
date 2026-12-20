@@ -18,7 +18,12 @@ use windows::Media::Control::{
 use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Storage::Streams::DataReader;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
-use windows::Win32::Media::Audio::{eConsole, eRender, IMMDeviceEnumerator, MMDeviceEnumerator};
+use windows::core::Interface;
+use windows::Win32::Foundation::S_OK;
+use windows::Win32::Media::Audio::{
+    eConsole, eRender, AudioSessionStateActive, AudioSessionStateExpired, IAudioSessionControl2,
+    IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
+};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoSetProxyBlanket, CLSCTX_ALL, CLSCTX_INPROC_SERVER,
     COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE,
@@ -40,6 +45,23 @@ pub enum Cmd {
     /// A volume key (mute, down, up) was pressed.
     VolumeKey(u32),
     Refresh,
+    /// The apps playing sound, for the volume mixer.
+    Mixer(Sender<Vec<AppSound>>),
+    /// One app's volume (by its app key), or its mute.
+    MixerVolume(String, f32),
+    MixerMute(String, bool),
+}
+
+/// An app in the volume mixer (all its audio streams together).
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSound {
+    pub key: String,
+    pub name: String,
+    pub vol: f32,
+    pub muted: bool,
+    /// Making sound right now.
+    pub active: bool,
 }
 
 #[derive(Serialize, Clone, PartialEq)]
@@ -87,6 +109,8 @@ pub struct State {
     pub windows: Vec<WinOut>,
     pub fg_key: String,
     pub fg_name: String,
+    /// The app window last in front (0: the desktop).
+    pub fg_hwnd: isize,
     pub volume: f32,
     pub muted: bool,
     pub battery: Battery,
@@ -103,6 +127,9 @@ pub struct State {
     pub bluetooth: Option<bool>,
     /// Windows is in dark mode.
     pub dark: bool,
+    /// Keep awake is on.
+    pub awake: bool,
+    pub timer: Option<crate::tools::Timer>,
 }
 
 pub fn start(app: AppHandle) -> Sender<Cmd> {
@@ -126,6 +153,7 @@ struct Ctx {
     wmi_failed: bool,
     last_fg_key: String,
     last_fg_name: String,
+    last_fg_hwnd: isize,
 }
 
 fn run(app: AppHandle, rx: Receiver<Cmd>) {
@@ -144,6 +172,7 @@ fn run(app: AppHandle, rx: Receiver<Cmd>) {
         wmi_failed: false,
         last_fg_key: String::new(),
         last_fg_name: "Desktop".into(),
+        last_fg_hwnd: 0,
     };
     let mut st = State::default();
     let mut last_json = String::new();
@@ -172,10 +201,13 @@ fn run(app: AppHandle, rx: Receiver<Cmd>) {
 
         win::enforce_taskbar();
         st.taskbar_hidden = win::taskbar_hidden();
+        st.awake = crate::tools::awake();
+        st.timer = crate::tools::timer();
         windows_and_focus(&mut cx, &mut st);
 
         if tick % 8 == 0 {
             win::enforce_taskbar_state();
+            win::enforce_work_areas();
         }
 
         // A fullscreen app (game, video) gets its whole screen: that screen's
@@ -260,6 +292,31 @@ fn handle(cx: &mut Ctx, cmd: Cmd, st: &mut State) {
             if let Some(ep) = endpoint() {
                 unsafe {
                     let _ = ep.SetMute(m, std::ptr::null());
+                }
+            }
+        }
+        Cmd::Mixer(reply) => {
+            let _ = reply.send(mixer(cx));
+        }
+        Cmd::MixerVolume(key, v) => {
+            let v = v.clamp(0.0, 1.0);
+            for (k, _, _, vol) in audio_sessions(cx) {
+                if k == key {
+                    unsafe {
+                        let _ = vol.SetMasterVolume(v, std::ptr::null());
+                        if v > 0.0 {
+                            let _ = vol.SetMute(false, std::ptr::null());
+                        }
+                    }
+                }
+            }
+        }
+        Cmd::MixerMute(key, m) => {
+            for (k, _, _, vol) in audio_sessions(cx) {
+                if k == key {
+                    unsafe {
+                        let _ = vol.SetMute(m, std::ptr::null());
+                    }
                 }
             }
         }
@@ -350,20 +407,28 @@ fn windows_and_focus(cx: &mut Ctx, st: &mut State) {
     if fg != 0 && fg == crate::desk_hwnd() {
         cx.last_fg_key.clear();
         cx.last_fg_name = "Desktop".into();
+        cx.last_fg_hwnd = 0;
     } else if fg != 0 && !crate::is_ours(&cx.app, fg) {
         if let Some(w) = out.iter().find(|w| w.hwnd == fg) {
             cx.last_fg_key = w.key.clone();
             cx.last_fg_name = w.name.clone();
+            cx.last_fg_hwnd = fg;
         } else {
             let class = win::class_of(win::hwnd(fg));
             if class == "Progman" || class == "WorkerW" {
                 cx.last_fg_key.clear();
                 cx.last_fg_name = "Desktop".into();
+                cx.last_fg_hwnd = 0;
             }
         }
     }
+    // The window closed: the name stays until the next one comes forward.
+    if cx.last_fg_hwnd != 0 && !out.iter().any(|w| w.hwnd == cx.last_fg_hwnd) {
+        cx.last_fg_hwnd = 0;
+    }
     st.fg_key = cx.last_fg_key.clone();
     st.fg_name = cx.last_fg_name.clone();
+    st.fg_hwnd = cx.last_fg_hwnd;
     st.windows = out;
 }
 
@@ -423,6 +488,71 @@ fn read_volume(st: &mut State) {
             }
         }
     }
+}
+
+/// Every audio stream on the default output: its app (key and name), whether
+/// it is playing now, and its volume control.
+fn audio_sessions(cx: &mut Ctx) -> Vec<(String, String, bool, ISimpleAudioVolume)> {
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else {
+            return out;
+        };
+        let Ok(dev) = en.GetDefaultAudioEndpoint(eRender, eConsole) else { return out };
+        let Ok(mgr) = dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else { return out };
+        let Ok(list) = mgr.GetSessionEnumerator() else { return out };
+        let n = list.GetCount().unwrap_or(0);
+        let idx = shell::index();
+        for i in 0..n {
+            let Ok(c) = list.GetSession(i) else { continue };
+            let state = c.GetState().unwrap_or(AudioSessionStateExpired);
+            if state == AudioSessionStateExpired {
+                continue;
+            }
+            let Ok(c2) = c.cast::<IAudioSessionControl2>() else { continue };
+            let Ok(vol) = c.cast::<ISimpleAudioVolume>() else { continue };
+            let (key, name) = if c2.IsSystemSoundsSession() == S_OK {
+                ("sys:sounds".to_string(), "System sounds".to_string())
+            } else {
+                let pid = c2.GetProcessId().unwrap_or(0);
+                if pid == 0 || pid == cx.own_pid {
+                    continue;
+                }
+                let Some(exe) = win::exe_of_pid(pid) else { continue };
+                key_for(cx, &idx, None, Some(&exe))
+            };
+            out.push((key, name, state == AudioSessionStateActive, vol));
+        }
+    }
+    out
+}
+
+/// The volume mixer's list: one entry per app, the ones playing first, then
+/// by name, with System sounds last.
+fn mixer(cx: &mut Ctx) -> Vec<AppSound> {
+    let mut out: Vec<AppSound> = Vec::new();
+    for (key, name, active, vol) in audio_sessions(cx) {
+        let (v, m) = unsafe {
+            (vol.GetMasterVolume().unwrap_or(1.0), vol.GetMute().map(|b| b.as_bool()).unwrap_or(false))
+        };
+        if let Some(a) = out.iter_mut().find(|a| a.key == key) {
+            if active && !a.active {
+                a.vol = v;
+            }
+            a.active |= active;
+            a.muted &= m;
+        } else {
+            out.push(AppSound { key, name, vol: (v * 100.0).round() / 100.0, muted: m, active });
+        }
+    }
+    out.sort_by(|a, b| {
+        let sys = |x: &AppSound| x.key == "sys:sounds";
+        sys(a)
+            .cmp(&sys(b))
+            .then(b.active.cmp(&a.active))
+            .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    out
 }
 
 // ---------------------------------------------------------------- power
