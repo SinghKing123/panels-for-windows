@@ -43,9 +43,11 @@ Built with [Tauri 2](https://tauri.app) and Rust. The glass is a WebGL shader.
   what's playing, wallpaper, power buttons.
 - **Calendar** from the clock.
 - **Volume pop-up** for the volume keys.
-- **Home screen** on the desktop, in the style of Launchpad: what's on your
-  desktop, then every app from A to Z, in rows on one glass sheet, with
-  Windows' system tools and developer tools in two folders.
+- **Home screen** on the desktop, in the style of Launchpad: every app from
+  A to Z in rows on one glass sheet, with Windows' system tools and developer
+  tools in two folders.
+- **Files bar** to the left of the Dock: the folders you used lately, or the
+  files, newest first.
 
 ## Installing
 
@@ -123,13 +125,13 @@ back. See it again from Control Center, under Panels settings.
 ### The home screen
 
 When no app is in the way you see the home screen on the main screen: a glass
-sheet with your apps in rows, like Launchpad on a Mac. The first page holds
-what's on your desktop (apps first, then folders and files); the pages after
-it hold every app from A to Z. Windows' system utilities (Control Panel,
-Task Manager, Registry Editor and so on) sit in a **Windows Tools** folder at
-the end, and programming tools in a **Developer** folder. Help files, web links
-and uninstallers from the Start menu are left out. Windows' own desktop icons
-are switched off while Panels runs and come back when it quits.
+sheet with your apps in rows, like Launchpad on a Mac, every app from A to Z.
+Windows' system utilities (Control Panel, Task Manager, Registry Editor and so
+on) sit in a **Windows Tools** folder at the end, and programming tools in a
+**Developer** folder. Help files, web links and uninstallers from the Start
+menu are left out. Windows' own desktop icons are switched off while Panels
+runs and come back when it quits; the files on your desktop are still in the
+Desktop folder in File Explorer.
 
 | Do this | To |
 | --- | --- |
@@ -138,12 +140,18 @@ are switched off while Panels runs and come back when it quits.
 | Start typing (or click Search) | Search your apps and desktop; Enter opens the first match, Esc clears |
 | Scroll, swipe with two fingers, drag sideways, or click the dots | Change page |
 | Arrow keys, Enter | Move between icons and open one |
-| Ctrl-click / Shift-click desktop items | Select several |
-| Right-click a desktop item | Open, Show in File Explorer, Rename, Keep in Dock, Move to Trash |
 | Right-click an app | Open, Keep in Dock, Pin to Start |
-| Right-click empty space | New Folder, Change Wallpaper, Display Settings |
-| **F2** / **Delete** | Rename / move a desktop item to the Trash |
-| Drag files in from File Explorer | Put them on the desktop |
+| Right-click empty space | Change Wallpaper, Display Settings |
+
+### The files bar
+
+Left of the Dock sits a glass bar with the folders you used lately: ones you
+opened, and the ones holding files you opened. Flip the small switch at its
+left end for your recent files instead. As many as fit are shown, up to six;
+scroll over the bar, drag it sideways, or use the arrows at its ends for more.
+Click one to open it; right-click to show it in File Explorer. The list comes
+from Windows' own Recent items, leaving out app data and temporary files.
+Turn the bar off in Control Center, under Panels settings.
 
 ### Settings
 

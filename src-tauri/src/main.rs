@@ -1285,15 +1285,15 @@ pub fn demo() -> Option<Demo> {
     serde_json::from_str(&text).ok()
 }
 
-#[tauri::command]
-fn recent_files() -> Vec<shell::Recent> {
-    if let Some(d) = demo().filter(|d| !d.recent.is_empty()) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|t| t.as_millis() as u64)
-            .unwrap_or(0);
-        return d
-            .recent
+/// The sample recent files from `demo.json`, if it has any.
+fn demo_recent() -> Option<Vec<shell::Recent>> {
+    let d = demo().filter(|d| !d.recent.is_empty())?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|t| t.as_millis() as u64)
+        .unwrap_or(0);
+    Some(
+        d.recent
             .iter()
             .enumerate()
             .map(|(i, p)| shell::Recent {
@@ -1301,9 +1301,51 @@ fn recent_files() -> Vec<shell::Recent> {
                 path: p.clone(),
                 time: now - (i as u64 * 47 + 6) * 60_000,
             })
+            .collect(),
+    )
+}
+
+// (async: these wait for the shell thread, and must not hold up the windows)
+#[tauri::command(async)]
+fn recent_files() -> Vec<shell::Recent> {
+    demo_recent().unwrap_or_else(|| shell::recent(9))
+}
+
+/// For the files bar: the folders (or files) you used most lately.
+#[tauri::command(async)]
+fn recent_items(folders: bool) -> Vec<shell::Recent> {
+    if let Some(files) = demo_recent() {
+        if !folders {
+            return files;
+        }
+        // The sample files' folders, newest first.
+        let mut seen = std::collections::HashSet::new();
+        return files
+            .into_iter()
+            .filter_map(|f| {
+                let d = std::path::Path::new(&f.path).parent()?.to_string_lossy().to_string();
+                seen.insert(d.to_lowercase()).then(|| shell::Recent {
+                    name: std::path::Path::new(&d).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| d.clone()),
+                    path: d,
+                    time: f.time,
+                })
+            })
             .collect();
     }
-    shell::recent(9)
+    if folders {
+        shell::recent_folders(24)
+    } else {
+        shell::recent(24)
+    }
+}
+
+/// Show a file or folder in File Explorer, selected.
+#[tauri::command]
+fn reveal_path(path: String) {
+    use std::os::windows::process::CommandExt;
+    if std::path::Path::new(&path).exists() {
+        let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{path}\"")).spawn();
+    }
 }
 
 #[derive(Serialize)]
@@ -1396,6 +1438,7 @@ fn set_option(app: AppHandle, sh: tauri::State<Shared>, key: String, on: bool) {
             "altTab" => c.alt_tab = on,
             "volumePopup" => c.volume_popup = on,
             "trayIcons" => c.tray_icons = on,
+            "filesBar" => c.files_bar = on,
             _ => return,
         }
         config::save(&sh.dir, &c);
@@ -1793,6 +1836,8 @@ fn main() {
             peek_pick,
             peek_close,
             recent_files,
+            recent_items,
+            reveal_path,
             start_info,
             set_start_pins,
             search_files,

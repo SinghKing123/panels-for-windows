@@ -45,7 +45,7 @@ static INDEX: OnceLock<RwLock<Arc<Index>>> = OnceLock::new();
 static READY: (std::sync::Mutex<bool>, std::sync::Condvar) = (std::sync::Mutex::new(false), std::sync::Condvar::new());
 static TX: OnceLock<Sender<Req>> = OnceLock::new();
 
-/// A file you opened lately (from Windows' Recent folder).
+/// A file or folder you opened lately (from Windows' Recent folder).
 #[derive(Clone, Serialize)]
 pub struct Recent {
     pub name: String,
@@ -63,7 +63,8 @@ pub struct Found {
 }
 
 enum Req {
-    Recent(usize, Sender<Vec<Recent>>),
+    /// How many, folders (true) or files, and where to send them.
+    Recent(usize, bool, Sender<Vec<Recent>>),
     Icon(String, u32, Sender<Option<Vec<u8>>>),
     Open(String),
     Reindex(Option<Sender<()>>),
@@ -98,8 +99,8 @@ pub fn start() {
             let mut items: HashMap<String, IShellItem> = HashMap::new();
             while let Ok(req) = rx.recv() {
                 match req {
-                    Req::Recent(n, reply) => {
-                        let _ = reply.send(unsafe { recent_files(n) });
+                    Req::Recent(n, folders, reply) => {
+                        let _ = reply.send(unsafe { recent_files(n, folders) });
                     }
                     Req::Icon(key, size, reply) => {
                         // Only good icons are kept, so a failed one is tried again next time.
@@ -148,19 +149,52 @@ pub fn start() {
 
 /// The files you opened most lately, newest first.
 pub fn recent(n: usize) -> Vec<Recent> {
+    recent_of(n, false)
+}
+
+/// The folders you used most lately, newest first: ones you opened, and the
+/// ones holding files you opened.
+pub fn recent_folders(n: usize) -> Vec<Recent> {
+    recent_of(n, true)
+}
+
+fn recent_of(n: usize, folders: bool) -> Vec<Recent> {
     let (tx, rx) = mpsc::channel();
     let Some(t) = TX.get() else { return Vec::new() };
-    if t.send(Req::Recent(n, tx)).is_err() {
+    if t.send(Req::Recent(n, folders, tx)).is_err() {
         return Vec::new();
     }
     rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_default()
 }
 
-unsafe fn recent_files(n: usize) -> Vec<Recent> {
+/// Folders whose files are the system's or the apps' own, not yours: app
+/// data, temporary files, Windows itself.
+fn behind_the_scenes() -> Vec<String> {
+    let mut v: Vec<String> = ["LOCALAPPDATA", "APPDATA", "TEMP", "WINDIR", "ProgramData"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .filter(|d| d.len() > 3)
+        .map(|d| format!("{}\\", d.trim_end_matches('\\').to_lowercase()))
+        .collect();
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        v.push(format!("{}\\appdata\\", home.to_lowercase()));
+    }
+    v
+}
+
+unsafe fn recent_files(n: usize, folders: bool) -> Vec<Recent> {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+    use std::time::SystemTime;
     use windows::Win32::UI::Shell::FOLDERID_Recent;
+    thread_local! {
+        /// Each shortcut's target as of the shortcut's last change: reading
+        /// hundreds of them every time would hold up the icons.
+        static TARGETS: RefCell<HashMap<PathBuf, (SystemTime, Option<String>)>> = RefCell::new(HashMap::new());
+    }
     let Ok(p) = SHGetKnownFolderPath(&FOLDERID_Recent, KF_FLAG_DEFAULT, None) else { return Vec::new() };
     let dir = take_pwstr(p);
-    let mut links: Vec<(std::time::SystemTime, std::path::PathBuf)> = std::fs::read_dir(&dir)
+    let mut links: Vec<(SystemTime, PathBuf)> = std::fs::read_dir(&dir)
         .map(|d| {
             d.flatten()
                 .filter(|e| e.path().extension().map(|x| x.eq_ignore_ascii_case("lnk")).unwrap_or(false))
@@ -169,25 +203,54 @@ unsafe fn recent_files(n: usize) -> Vec<Recent> {
         })
         .unwrap_or_default();
     links.sort_by(|a, b| b.0.cmp(&a.0));
+    let skip = behind_the_scenes();
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    for (when, lnk) in links.into_iter().take(80) {
+    for (when, lnk) in links.into_iter().take(if folders { 400 } else { 120 }) {
         if out.len() >= n {
             break;
         }
-        let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem2>(&HSTRING::from(lnk.as_os_str()), None::<&IBindCtx>)
-        else {
+        let target = TARGETS.with(|t| {
+            let mut t = t.borrow_mut();
+            if let Some((w, tg)) = t.get(&lnk) {
+                if *w == when {
+                    return tg.clone();
+                }
+            }
+            let tg = SHCreateItemFromParsingName::<_, _, IShellItem2>(&HSTRING::from(lnk.as_os_str()), None::<&IBindCtx>)
+                .ok()
+                .and_then(|item| item.GetString(&PKEY_Link_TargetParsingPath).ok())
+                .map(|t| take_pwstr(t))
+                .filter(|t| !t.is_empty());
+            t.insert(lnk.clone(), (when, tg.clone()));
+            tg
+        });
+        // Network places can take seconds to answer when they're away.
+        let Some(target) = target.filter(|t| !t.starts_with("\\\\")) else { continue };
+        let tp = Path::new(&target);
+        let path = if !folders {
+            if !tp.is_file() {
+                continue;
+            }
+            target.clone()
+        } else if tp.is_dir() {
+            target.clone()
+        } else if tp.is_file() {
+            match tp.parent() {
+                Some(d) => d.to_string_lossy().to_string(),
+                None => continue,
+            }
+        } else {
             continue;
         };
-        let Ok(t) = item.GetString(&PKEY_Link_TargetParsingPath) else { continue };
-        let target = take_pwstr(t);
-        let tp = std::path::Path::new(&target);
-        if !tp.is_file() || !seen.insert(target.to_lowercase()) {
+        let low = format!("{}\\", path.trim_end_matches('\\').to_lowercase());
+        if skip.iter().any(|s| low.starts_with(s)) || !seen.insert(low) {
             continue;
         }
+        let pp = Path::new(&path);
         out.push(Recent {
-            name: tp.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default(),
-            path: target.clone(),
+            name: pp.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| path.clone()),
+            path: path.clone(),
             time: when.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
         });
     }

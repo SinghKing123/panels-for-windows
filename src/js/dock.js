@@ -51,10 +51,18 @@ function setAway(away) {
 setAway(!(await invoke('edge_shown', { label: LABEL })));
 listen(`${LABEL}:edge`, (e) => setAway(!e.payload));
 
-/** Tell Rust where the glass is, so it knows when the pointer has left it. */
+/** Tell Rust where the glass is (the Dock and the files bar), so it knows
+ * when the pointer has left it. */
 function reportRect() {
   const r = $('dock').getBoundingClientRect();
-  invoke('dock_rect', { x: r.left, w: r.width });
+  let x = r.left, right = r.right;
+  const f = $('files');
+  if (f && !f.hidden) {
+    const fr = f.getBoundingClientRect();
+    x = Math.min(x, fr.left);
+    right = Math.max(right, fr.right);
+  }
+  invoke('dock_rect', { x, w: right - x });
 }
 new ResizeObserver(reportRect).observe($('dock'));
 
@@ -418,3 +426,213 @@ async function showMenu(it, slot) {
 }
 
 listen('panels:config', (e) => { cfg = e.payload; });
+
+// ---------------------------------------------------------------- files bar
+
+// Left of the Dock: the folders you used lately or, with the switch, the
+// files, newest first. A few show at a time; scroll over the bar, drag it, or
+// use the arrows for more. Click opens; right-click for more.
+const IW = 64; // one item's width
+const MAX_SHOWN = 6;
+const files = $('files');
+const fview = $('fview');
+const frow = $('frow');
+const fclamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let fmode = localStorage.getItem('panels.filesMode') === 'files' ? 'files' : 'folders';
+const flists = { folders: [], files: [] };
+const fkeys = { folders: '', files: '' };
+let fpos = 0;
+let fshown = 0;
+let fover = false;
+let fstale = false;
+let floaded = 0;
+let frendered = false;
+let fdrag = null;
+$('fFolders').innerHTML = I.folder();
+$('fFiles').innerHTML = I.doc();
+$('fPrev').innerHTML = I.back();
+$('fNext').innerHTML = I.forward();
+
+const filesOn = () => cfg.filesBar !== false;
+const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '') || p;
+
+async function loadRecent() {
+  if (!filesOn()) return;
+  floaded = Date.now();
+  const [fo, fi] = await Promise.all([
+    invoke('recent_items', { folders: true }),
+    invoke('recent_items', { folders: false }),
+  ]);
+  let changed = false;
+  for (const [m, list] of [['folders', fo], ['files', fi]]) {
+    const k = JSON.stringify(list.map((x) => x.path));
+    if (k === fkeys[m]) continue;
+    fkeys[m] = k;
+    flists[m] = list;
+    if (m === fmode) changed = true;
+  }
+  // Don't move things about under the pointer.
+  if (changed || !frendered) { if (fover) fstale = true; else renderFiles(); }
+}
+
+function fitem(f) {
+  const b = document.createElement('button');
+  b.className = 'fit';
+  b.title = `${f.name}\n${fmode === 'files' ? dirOf(f.path) : f.path}`;
+  b.setAttribute('aria-label', f.name);
+  const img = document.createElement('img');
+  img.draggable = false;
+  img.src = iconUrl(`file:${f.path}`, 64);
+  img.onerror = () => { img.onerror = null; img.src = iconUrl('exe:C:\\Windows\\explorer.exe', 64); };
+  const l = document.createElement('span');
+  l.className = 'fl';
+  l.textContent = f.name;
+  b.append(img, l);
+  b.addEventListener('click', () => { if (!fdrag?.moved) openRecent(f, b); });
+  b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); filesMenu(f); });
+  return b;
+}
+
+function renderFiles(swap = false) {
+  frendered = true;
+  const list = flists[fmode];
+  files.classList.toggle('filemode', fmode === 'files');
+  $('fFolders').classList.toggle('on', fmode === 'folders');
+  $('fFiles').classList.toggle('on', fmode === 'files');
+  frow.replaceChildren(...list.map(fitem));
+  $('fnone').hidden = list.length > 0;
+  $('fnone').textContent = fmode === 'files' ? 'No recent files' : 'No recent folders';
+  fpos = 0;
+  if (swap) { frow.classList.remove('swap'); void frow.offsetWidth; frow.classList.add('swap'); }
+  layoutFiles();
+}
+
+/** As many as fit between the screen's left edge and the Dock, up to six. */
+function layoutFiles() {
+  const n = flists[fmode].length;
+  const room = $('dock').getBoundingClientRect().left - 14 - 8 - (30 + 5 + 14);
+  const fits = Math.floor(room / IW);
+  const show = filesOn() && floaded > 0 && fits >= 2;
+  if (files.hidden !== !show) { files.hidden = !show; setTimeout(reportRect, 30); }
+  if (!show) return;
+  fshown = Math.min(MAX_SHOWN, fits, n);
+  fview.style.width = n ? `${fshown * IW}px` : '';
+  fpos = fclamp(fpos, 0, Math.max(0, n - fshown));
+  frow.classList.remove('still');
+  frow.style.transform = `translateX(${-fpos * IW}px)`;
+  const back = fpos > 0, more = fpos + fshown < n;
+  fview.classList.toggle('l', back);
+  fview.classList.toggle('r', more);
+  $('fPrev').classList.toggle('can', back);
+  $('fNext').classList.toggle('can', more);
+  const what = fmode === 'files' ? 'Recent files' : 'Recent folders';
+  fview.setAttribute('aria-label', n ? `${what}, ${fpos + 1} to ${fpos + fshown} of ${n}` : `${what}, none`);
+  glass.kick(800);
+  setTimeout(reportRect, 500);
+}
+
+function fscroll(by) {
+  const n = flists[fmode].length;
+  const next = fclamp(fpos + by, 0, Math.max(0, n - fshown));
+  if (next !== fpos) { fpos = next; layoutFiles(); }
+}
+
+function setMode(m) {
+  if (m === fmode) return;
+  fmode = m;
+  localStorage.setItem('panels.filesMode', m);
+  renderFiles(true);
+}
+$('fFolders').addEventListener('click', () => setMode('folders'));
+$('fFiles').addEventListener('click', () => setMode('files'));
+$('fPrev').addEventListener('click', (e) => { e.stopPropagation(); fscroll(-Math.max(1, fshown - 1)); });
+$('fNext').addEventListener('click', (e) => { e.stopPropagation(); fscroll(Math.max(1, fshown - 1)); });
+
+async function openRecent(f, b) {
+  b.classList.remove('go');
+  void b.offsetWidth;
+  b.classList.add('go');
+  // Gone since (moved or deleted): the list catches up.
+  if (!(await invoke('open_path', { path: f.path }))) loadRecent();
+}
+
+// Scrolling: one item per wheel notch (a big step in one event), or per
+// stretch of a two-finger swipe (many small ones).
+let fwheel = 0;
+let fwheelAt = 0;
+files.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (Math.abs(d) >= 40) { fwheel = 0; fscroll(Math.sign(d)); return; }
+  const now = performance.now();
+  if (now - fwheelAt > 300) fwheel = 0;
+  fwheelAt = now;
+  fwheel += d;
+  if (Math.abs(fwheel) >= 60) { fscroll(Math.sign(fwheel)); fwheel = 0; }
+}, { passive: false });
+
+// Dragging sideways scrolls too, and lands on a whole item.
+fview.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('.farr')) return;
+  fdrag = { x: e.clientX, id: e.pointerId, moved: false };
+});
+fview.addEventListener('pointermove', (e) => {
+  if (!fdrag || e.pointerId !== fdrag.id) return;
+  // The button came up somewhere we didn't hear about: not a drag.
+  if (!(e.buttons & 1)) { if (fdrag.moved) layoutFiles(); fdrag = null; return; }
+  const dx = e.clientX - fdrag.x;
+  if (!fdrag.moved && Math.abs(dx) < 6) return;
+  if (!fdrag.moved) { fdrag.moved = true; fview.setPointerCapture(e.pointerId); frow.classList.add('still'); }
+  const max = Math.max(0, flists[fmode].length - fshown) * IW;
+  let x = fpos * IW - dx;
+  if (x < 0) x /= 3; else if (x > max) x = max + (x - max) / 3;
+  frow.style.transform = `translateX(${-x}px)`;
+  glass.kick(200);
+});
+const fdrop = (e) => {
+  if (!fdrag || e.pointerId !== fdrag.id) return;
+  const d = fdrag;
+  if (d.moved) { fpos = Math.round((fpos * IW - (e.clientX - d.x)) / IW); layoutFiles(); }
+  // The click that ends a drag doesn't open anything.
+  setTimeout(() => { if (fdrag === d) fdrag = null; }, 0);
+};
+fview.addEventListener('pointerup', fdrop);
+fview.addEventListener('pointercancel', fdrop);
+
+files.addEventListener('pointerenter', () => {
+  fover = true;
+  if (Date.now() - floaded > 4000) loadRecent();
+});
+files.addEventListener('pointerleave', () => {
+  fover = false;
+  if (fstale) { fstale = false; renderFiles(); }
+});
+files.addEventListener('contextmenu', (e) => { e.preventDefault(); filesMenu(null); });
+
+async function filesMenu(f) {
+  closePeek();
+  const { Menu, MenuItem, PredefinedMenuItem } = menu;
+  const items = [];
+  if (f) {
+    items.push(await MenuItem.new({ text: 'Open', action: () => invoke('open_path', { path: f.path }) }));
+    items.push(await MenuItem.new({ text: 'Show in File Explorer', action: () => invoke('reveal_path', { path: f.path }) }));
+    items.push(await PredefinedMenuItem.new({ item: 'Separator' }));
+  }
+  const other = fmode === 'files' ? 'folders' : 'files';
+  items.push(await MenuItem.new({ text: `Show recent ${other}`, action: () => setMode(other) }));
+  items.push(await MenuItem.new({ text: 'Hide the files bar', action: () => invoke('set_option', { key: 'filesBar', on: false }) }));
+  const m = await Menu.new({ items });
+  hold(true);
+  try { await m.popup(); } finally { hold(false); }
+}
+
+listen('panels:config', (e) => {
+  const was = filesOn();
+  cfg = e.payload;
+  if (filesOn() && !was) loadRecent();
+  else layoutFiles();
+});
+new ResizeObserver(() => layoutFiles()).observe($('dock'));
+addEventListener('resize', () => layoutFiles());
+loadRecent();
+setInterval(loadRecent, 20000);

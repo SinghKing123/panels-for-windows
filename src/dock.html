@@ -9,6 +9,19 @@
 <body>
   <canvas id="glass"></canvas>
   <div id="wrap">
+    <div id="files" data-glass hidden>
+      <div id="fseg">
+        <i id="fthumb"></i>
+        <button id="fFolders" title="Recent folders" aria-label="Recent folders"></button>
+        <button id="fFiles" title="Recent files" aria-label="Recent files"></button>
+      </div>
+      <div id="fview">
+        <div id="frow"></div>
+        <div id="fnone" hidden></div>
+        <button class="farr" id="fPrev" aria-label="Back"></button>
+        <button class="farr" id="fNext" aria-label="More"></button>
+      </div>
+    </div>
     <div id="dock" data-glass>
       <div id="items"></div>
     </div>

@@ -1,10 +1,12 @@
+/* The Dock in the middle; the files bar to its left. */
 #wrap {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 6px;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
   z-index: 1;
   pointer-events: none;
   transition: transform 0.5s var(--spring);
@@ -13,6 +15,7 @@
 body.away #wrap { transform: translateY(calc(100% + 14px)); transition: transform 0.32s var(--ease); }
 body.away .bub { opacity: 0 !important; }
 #dock {
+  grid-column: 2;
   pointer-events: auto;
   height: 60px;
   padding: 0 7px;
@@ -130,3 +133,152 @@ body.light .lic {
   100% { transform: translateY(0); }
 }
 .slot.minimized .item > img { opacity: 0.82; }
+
+/* ---------------------------------------------------------------- files bar */
+/* Recent folders or files, a few at a time; scroll or use the arrows for more. */
+#files {
+  grid-column: 1;
+  justify-self: end;
+  margin-right: 14px;
+  pointer-events: auto;
+  height: 60px;
+  padding: 0 7px;
+  border-radius: 22px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  animation: fin 0.5s var(--spring) both;
+}
+#files[hidden] { display: none; }
+@keyframes fin { from { opacity: 0; transform: translateX(16px) scale(0.96); } }
+
+/* Folders / files: a small upright switch with a sliding thumb. */
+#fseg {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 48px;
+  padding: 2px;
+  border-radius: 15px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25);
+}
+body.light #fseg { background: rgba(0, 0, 0, 0.06); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+#fseg button {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--fg2);
+  transition: color 0.2s;
+}
+#fseg button:hover, #fseg button.on { color: var(--fg); }
+#fseg svg { width: 15px; height: 15px; display: block; }
+#fthumb {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 2px;
+  height: 22px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.3);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.5);
+  transition: transform 0.42s var(--spring);
+}
+body.light #fthumb { background: rgba(255, 255, 255, 0.85); }
+#files.filemode #fthumb { transform: translateY(22px); }
+
+#fview {
+  --ml: 0px;
+  --mr: 0px;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  transition: width 0.45s var(--spring);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--ml), #000 calc(100% - var(--mr)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--ml), #000 calc(100% - var(--mr)), transparent);
+}
+#fview.l { --ml: 18px; }
+#fview.r { --mr: 18px; }
+#frow {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  transition: transform 0.5s var(--spring);
+}
+#frow.still { transition: none; }
+#frow:empty { display: none; }
+#frow.swap { animation: fswap 0.42s var(--spring); }
+@keyframes fswap { from { opacity: 0; transform: translateY(8px); } }
+
+.fit {
+  flex: none;
+  width: 64px;
+  height: 50px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: background 0.2s;
+}
+.fit:hover { background: var(--hl); }
+.fit img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+  transition: transform 0.38s var(--spring);
+}
+.fit:hover img { transform: translateY(-2px) scale(1.1); }
+.fit:active img { transform: scale(0.88); transition-duration: 0.1s; }
+.fit.go img { animation: fpop 0.5s var(--spring); }
+@keyframes fpop { 30% { transform: scale(0.8); } 65% { transform: scale(1.12); } }
+.fit .fl {
+  max-width: 60px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: var(--shadow);
+}
+
+#fnone {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0 14px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--fg2);
+  text-shadow: var(--shadow);
+}
+#fnone[hidden] { display: none; }
+
+/* Arrows over the faded ends, while there's more that way. */
+.farr {
+  position: absolute;
+  top: 50%;
+  width: 20px;
+  height: 34px;
+  margin-top: -17px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s, background 0.2s;
+}
+.farr svg { width: 13px; height: 13px; display: block; }
+#fPrev { left: 0; }
+#fNext { right: 0; }
+#files:hover .farr.can { opacity: 1; pointer-events: auto; }
+.farr:hover { background: var(--hl2); }
+#fview:has(.farr.can:hover) { --ml: 0px; --mr: 0px; }

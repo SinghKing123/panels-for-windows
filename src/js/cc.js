@@ -395,6 +395,7 @@ const OPTS = {
   optVol: ['volumePopup', 'set_option'],
   optTray: ['trayIcons', 'set_option'],
   optDock: ['dockAutohide', 'dock'],
+  optFiles: ['filesBar', 'set_option'],
   optBar: ['barAutohide', 'bar'],
   optDesk: ['macDesktop', 'desk'],
 };

@@ -1,14 +1,13 @@
-// The Panels desktop: a home screen in the style of macOS Launchpad. What's on
-// your desktop comes first (apps, then folders and files), then every app from
-// A to Z, in rows on one glass sheet, a page at a time.
+// The Panels desktop: a home screen in the style of macOS Launchpad. Every app
+// from A to Z, in rows on one glass sheet, a page at a time, with Windows'
+// system tools and developer tools in two folders at the end. (Recent files
+// and folders are in the files bar beside the Dock.)
 // Click opens. Type to search. Scroll, swipe, drag sideways or use the dots to
-// change page. Right-click for more. Drag files in from File Explorer to put
-// them on the desktop.
+// change page. Right-click for more.
 import { Glass } from './glass.js';
 import { invoke, listen, menu, wallpaperBackdrop, applyTheme, iconUrl } from './common.js';
 import * as I from './icons.js';
 
-const T = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -18,8 +17,6 @@ const glass = new Glass($('glass'), {
 const backdrop = await wallpaperBackdrop(glass, (lum) =>
   applyTheme(glass, lum, { dark: [0.03, 0.035, 0.06, 0.2], light: [1, 1, 1, 0.24] }));
 
-/** Desktop items by kind, in this order: apps, folders, documents, pictures, media, archives, other. */
-const ORDER = [2, 1, 4, 3, 5, 6, 7];
 // Sorting the Start menu's entries, as Launchpad does: help files, web links
 // and uninstallers never show; system utilities and developer tools go into
 // two folders at the end; everything else is an app, A to Z.
@@ -54,7 +51,6 @@ $('findI').innerHTML = I.search();
 $('folderBack').innerHTML = I.back();
 $('folderHead').addEventListener('click', () => closeFolder());
 
-let items = [];
 let apps = [];
 let cfg = await invoke('get_config');
 let pages = [];
@@ -63,11 +59,6 @@ let cols = 8;
 let rows = 5;
 /** Keyboard focus: an index into the shown page, or -1. */
 let cur = -1;
-/** Selected desktop items (by path), for Delete, F2 and the right-click menu. */
-let sel = new Set();
-let anchor = null;
-let renaming = null;
-let lastItems = '';
 let lastApps = '';
 /** The folder that's open (its entry), and the page to go back to. */
 let folder = null;
@@ -75,23 +66,12 @@ let folderFrom = 0;
 
 listen('panels:config', (e) => { cfg = e.payload; });
 listen('panels:state', (e) => backdrop.check(e.payload.wallpaper));
-let reloadTimer = 0;
-listen('desktop:changed', () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(reload, 150); });
-
-
-async function reload(withApps = false) {
-  const [next, nextApps] = await Promise.all([
-    invoke('desktop_items'),
-    withApps || !apps.length ? invoke('list_apps') : Promise.resolve(apps),
-  ]);
-  const ki = JSON.stringify(next);
-  const ka = JSON.stringify(nextApps);
-  if ((ki === lastItems && ka === lastApps) || renaming) return;
-  lastItems = ki;
-  lastApps = ka;
-  items = next;
-  apps = nextApps;
-  sel = new Set([...sel].filter((p) => items.some((i) => i.path === p)));
+async function reload() {
+  const next = await invoke('list_apps');
+  const k = JSON.stringify(next);
+  if (k === lastApps) return;
+  lastApps = k;
+  apps = next;
   rebuild();
 }
 
@@ -114,8 +94,6 @@ function measure() {
 }
 
 function entries() {
-  const desk = ORDER.flatMap((k) => items.filter((i) => i.kind === k))
-    .map((i) => ({ key: `file:${i.path}`, name: i.name, path: i.path, kind: i.kind, desk: true }));
   const groups = { app: [], tools: [], dev: [] };
   const seen = new Set();
   for (const a of [...apps].sort(byName)) {
@@ -123,13 +101,13 @@ function entries() {
     // One of each name (Windows lists some apps twice).
     if (g === 'hide' || seen.has(a.name.toLowerCase())) continue;
     seen.add(a.name.toLowerCase());
-    groups[g].push({ key: a.id, name: a.name, id: a.id, desk: false });
+    groups[g].push({ key: a.id, name: a.name, id: a.id });
   }
   const folders = FOLDERS.filter(([g]) => groups[g].length)
     .map(([g, name]) => ({ key: `folder:${g}`, name, folder: true, list: groups[g] }));
   // Everything that can be found by searching, folders' insides included.
-  const every = [...desk, ...groups.app, ...groups.tools, ...groups.dev];
-  return { desk, all: [...groups.app, ...folders], every };
+  const every = [...groups.app, ...groups.tools, ...groups.dev];
+  return { all: [...groups.app, ...folders], every };
 }
 
 function score(name, query) {
@@ -142,7 +120,7 @@ function score(name, query) {
 /** Split everything into pages, or one page of matches while searching. */
 function rebuild() {
   const per = cols * rows;
-  const { desk, all, every } = entries();
+  const { all, every } = entries();
   const query = q.value.trim().toLowerCase();
   const was = pages[page]?.list[0]?.key;
   pages = [];
@@ -164,7 +142,6 @@ function rebuild() {
       .map((x) => x.e);
     pages.push({ kind: 'find', list: found });
   } else {
-    for (let i = 0; i < desk.length; i += per) pages.push({ kind: 'desk', list: desk.slice(i, i + per) });
     for (let i = 0; i < all.length; i += per) pages.push({ kind: 'apps', list: all.slice(i, i + per) });
   }
   // Stay on the same page across reloads.
@@ -186,7 +163,7 @@ function render() {
   $('none').hidden = !(pages.length === 1 && pages[0].kind === 'find' && !pages[0].list.length);
   dots.replaceChildren(...pages.map((p, i) => {
     const d = el('button', 'dot');
-    d.title = p.kind === 'desk' ? 'Desktop' : p.kind === 'apps' ? `Apps ${p.list[0].name[0].toUpperCase()}–${p.list[p.list.length - 1].name[0].toUpperCase()}` : p.kind === 'folder' ? folder?.name || '' : 'Matches';
+    d.title = p.kind === 'apps' ? `Apps ${p.list[0].name[0].toUpperCase()}–${p.list[p.list.length - 1].name[0].toUpperCase()}` : p.kind === 'folder' ? folder?.name || '' : 'Matches';
     d.addEventListener('click', () => go(i));
     return d;
   }));
@@ -197,7 +174,7 @@ function render() {
 
 function pageEl(p, n) {
   const g = el('div', 'page');
-  // A short page (a few matches, a small desktop) sits in the middle.
+  // A short page (a few matches) sits in the middle.
   if (p.list.length < cols) {
     g.style.gridTemplateColumns = `repeat(${Math.max(1, p.list.length)}, var(--cell-w))`;
     g.style.justifyContent = 'center';
@@ -230,7 +207,6 @@ function openFolder(e) {
   folder = e;
   page = 0;
   cur = -1;
-  sel.clear();
   document.body.classList.add('infolder');
   rebuild();
   go(0, false);
@@ -249,7 +225,6 @@ function tile(e, i, n) {
   const t = el('div', 'tile');
   t.dataset.key = e.key;
   t.dataset.i = i;
-  if (e.kind === 3) t.classList.add('pic');
   t.style.setProperty('--d', `${Math.min(i, 30) * 14}ms`);
   if (e.folder) {
     t.classList.add('is-folder');
@@ -291,23 +266,16 @@ const entryOf = (t) => pages[page]?.list[+t.dataset.i];
 
 function paint() {
   for (const t of track.querySelectorAll('.tile')) {
-    const e = t.closest('.page') === track.children[page] ? entryOf(t) : null;
-    // (classList.toggle flips the class when given undefined, so always a boolean)
-    t.classList.toggle('sel', !!(e && e.desk && sel.has(e.path)));
-    t.classList.toggle('focus', !!(e && +t.dataset.i === cur));
+    t.classList.toggle('focus', t.closest('.page') === track.children[page] && +t.dataset.i === cur);
   }
 }
 
 // ---------------------------------------------------------------- doing things
 
-const itemOf = (path) => items.find((i) => i.path === path);
-const selectedDesk = () => shown().filter((e) => e.desk && sel.has(e.path));
-
 function launch(e, t) {
   if (e.folder) { openFolder(e); return; }
   if (t) { t.classList.remove('go'); void t.offsetWidth; t.classList.add('go'); }
-  if (e.desk) invoke('desktop_open', { path: e.path });
-  else invoke('launch', { id: e.id });
+  invoke('launch', { id: e.id });
   if (q.value) setTimeout(clearSearch, 250);
 }
 
@@ -318,80 +286,15 @@ function clearSearch() {
   rebuild();
 }
 
-function trash(paths) {
-  if (paths.length) invoke('trash_files', { paths });
-  sel.clear();
-}
-
-let toastTimer = 0;
-function toast(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
-}
-
-function rename(path) {
-  const t = track.querySelector(`.tile[data-key="${CSS.escape(`file:${path}`)}"]`);
-  const it = itemOf(path);
-  if (!t || !it) return;
-  renaming = path;
-  const label = t.querySelector('.label');
-  const input = el('input');
-  input.value = it.name;
-  input.spellcheck = false;
-  label.replaceWith(input);
-  input.focus();
-  input.select();
-  let done = false;
-  const finish = async (keep) => {
-    if (done) return;
-    done = true;
-    const name = input.value.trim();
-    renaming = null;
-    if (keep && name && name !== it.name) {
-      try {
-        const np = await invoke('desktop_rename', { path, name });
-        sel = new Set([np]);
-      } catch (err) {
-        toast(String(err));
-      }
-    }
-    lastItems = '';
-    await reload();
-  };
-  input.addEventListener('keydown', (ev) => {
-    ev.stopPropagation();
-    if (ev.key === 'Enter') finish(true);
-    else if (ev.key === 'Escape') finish(false);
-  });
-  input.addEventListener('blur', () => finish(true));
-  input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-  input.addEventListener('click', (ev) => ev.stopPropagation());
-}
-
-async function newFolder() {
-  const p = await invoke('desktop_new_folder');
-  if (!p) return toast("Couldn't make a new folder.");
-  sel = new Set([p]);
-  lastItems = '';
-  await reload();
-  const at = pages.findIndex((pg) => pg.list.some((e) => e.path === p));
-  if (at >= 0) go(at);
-  rename(p);
-}
-
 const pins = () => cfg.pins || [];
 const startPins = () => cfg.startPins || [];
-const dockKey = (e) => (e.desk ? `exe:${e.path}` : e.id);
 
 // ---------------------------------------------------------------- mouse
 
 // Press, then either a click (open) or a sideways drag (change page).
 let press = null;
 sheet.addEventListener('pointerdown', (ev) => {
-  if (ev.button !== 0 || renaming) return;
+  if (ev.button !== 0) return;
   press = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, drag: false, t: ev.target.closest('.tile') };
 });
 addEventListener('pointermove', (ev) => {
@@ -420,26 +323,12 @@ addEventListener('pointerup', (ev) => {
   }
   const t = ev.target.closest('.tile');
   if (!t || t !== p.t || t.closest('.page') !== track.children[page]) {
-    if (!ev.target.closest('#find')) { sel.clear(); cur = -1; paint(); }
+    if (!ev.target.closest('#find')) { cur = -1; paint(); }
     return;
   }
   const e = entryOf(t);
   if (!e) return;
   cur = +t.dataset.i;
-  if (e.desk && (ev.ctrlKey || ev.shiftKey)) {
-    if (ev.ctrlKey) {
-      if (sel.has(e.path)) sel.delete(e.path); else sel.add(e.path);
-    } else if (anchor) {
-      const list = shown().filter((x) => x.desk).map((x) => x.path);
-      const [a, b] = [list.indexOf(anchor), list.indexOf(e.path)].sort((x, y) => x - y);
-      if (a >= 0) sel = new Set(list.slice(a, b + 1));
-    }
-    anchor = e.path;
-    paint();
-    return;
-  }
-  sel.clear();
-  anchor = e.desk ? e.path : null;
   paint();
   launch(e, t);
 });
@@ -452,7 +341,7 @@ let wheelSum = 0;
 let wheelLast = 0;
 let wheelUsed = false;
 addEventListener('wheel', (ev) => {
-  if (pages.length < 2 || renaming) return;
+  if (pages.length < 2) return;
   const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
   const now = performance.now();
   if (now - wheelLast > 220) { wheelUsed = false; wheelSum = 0; }
@@ -473,7 +362,6 @@ q.addEventListener('keydown', (ev) => {
 });
 
 document.addEventListener('keydown', (ev) => {
-  if (renaming) return;
   const k = ev.key;
   const typing = document.activeElement === q;
   if (folder && (k === 'Escape' || k === 'Backspace')) { ev.preventDefault(); closeFolder(); return; }
@@ -489,14 +377,10 @@ document.addEventListener('keydown', (ev) => {
     if (to >= list.length && page < pages.length - 1) { go(page + 1); cur = 0; }
     else if (to < 0 && page > 0) { go(page - 1); cur = shown().length - 1; }
     else cur = clamp(to, 0, list.length - 1);
-    const e = shown()[cur];
-    if (e?.desk && !typing) { sel = new Set([e.path]); anchor = e.path; } else sel.clear();
     paint();
   };
   if (k === 'Enter') {
-    const pick = selectedDesk();
-    if (pick.length > 1 && !typing) pick.forEach((e) => launch(e));
-    else if (list[cur]) launch(list[cur], tileAt(cur));
+    if (list[cur]) launch(list[cur], tileAt(cur));
     else if (typing && list[0]) launch(list[0], tileAt(0));
   } else if (k === 'ArrowRight' && !(typing && q.selectionStart < q.value.length)) move(cur < 0 ? 0 : cur + 1);
   else if (k === 'ArrowLeft' && !(typing && q.selectionStart > 0)) move(cur < 0 ? 0 : cur - 1);
@@ -507,10 +391,7 @@ document.addEventListener('keydown', (ev) => {
   else if (k === 'Home' && !typing) go(0);
   else if (k === 'End' && !typing) go(pages.length - 1);
   else if (typing) return;
-  else if (k === 'Delete') trash(selectedDesk().map((e) => e.path));
-  else if (k === 'F2' && sel.size === 1) rename([...sel][0]);
-  else if (k === 'Escape') { sel.clear(); cur = -1; paint(); }
-  else if (k === 'a' && ev.ctrlKey) { sel = new Set(list.filter((e) => e.desk).map((e) => e.path)); paint(); }
+  else if (k === 'Escape') { cur = -1; paint(); }
   else return;
   ev.preventDefault();
 });
@@ -526,25 +407,7 @@ home.addEventListener('contextmenu', async (ev) => {
   const list = [];
   if (e && e.folder) {
     list.push(await MenuItem.new({ text: 'Open', action: () => openFolder(e) }));
-  } else if (e && e.desk) {
-    if (!sel.has(e.path)) { sel = new Set([e.path]); anchor = e.path; }
-    cur = +t.dataset.i;
-    paint();
-    const paths = selectedDesk().map((x) => x.path);
-    const one = paths.length === 1 ? itemOf(paths[0]) : null;
-    list.push(await MenuItem.new({ text: paths.length > 1 ? `Open ${paths.length} items` : 'Open', action: () => selectedDesk().forEach((x) => launch(x)) }));
-    if (one) {
-      list.push(await MenuItem.new({ text: 'Show in File Explorer', action: () => invoke('desktop_reveal', { path: one.path }) }));
-      list.push(await MenuItem.new({ text: 'Rename', action: () => rename(one.path) }));
-    }
-    if (selectedDesk().every((x) => x.kind === 2)) {
-      const add = selectedDesk().map(dockKey).filter((k) => !pins().includes(k));
-      if (add.length) list.push(await MenuItem.new({ text: 'Keep in Dock', action: () => invoke('set_pins', { pins: [...pins(), ...add] }) }));
-    }
-    list.push(await sep());
-    list.push(await MenuItem.new({ text: 'Move to Trash', action: () => trash(paths) }));
   } else if (e) {
-    sel.clear();
     cur = +t.dataset.i;
     paint();
     list.push(await MenuItem.new({ text: 'Open', action: () => launch(e, t) }));
@@ -560,8 +423,6 @@ home.addEventListener('contextmenu', async (ev) => {
       action: () => invoke('set_start_pins', { pins: started ? startPins().filter((k) => k !== e.id) : [...startPins(), e.id] }),
     }));
   } else {
-    list.push(await MenuItem.new({ text: 'New Folder', action: newFolder }));
-    list.push(await sep());
     list.push(await MenuItem.new({ text: 'Change Wallpaper...', action: () => invoke('toggle_cc') }));
     list.push(await MenuItem.new({ text: 'Display Settings', action: () => invoke('open_uri', { uri: 'ms-settings:display' }) }));
     list.push(await sep());
@@ -571,25 +432,12 @@ home.addEventListener('contextmenu', async (ev) => {
   await m.popup();
 });
 
-// ---------------------------------------------------------------- drag in from File Explorer
-
-T.webview.getCurrentWebview().onDragDropEvent((ev) => {
-  const p = ev.payload;
-  if (p.type === 'enter' || p.type === 'over') {
-    document.body.classList.add('dropping');
-  } else {
-    document.body.classList.remove('dropping');
-    if (p.type === 'drop' && p.paths?.length) invoke('desktop_drop', { paths: p.paths });
-  }
-});
-
 // ---------------------------------------------------------------- start
 
 document.body.classList.add('intro');
 measure();
 await reload();
 setTimeout(() => document.body.classList.remove('intro'), 1600);
-// Belt and braces for changes nobody announced; apps change less often.
-setInterval(reload, 10000);
-setInterval(() => reload(true), 60000);
+// Apps installed or removed while Panels runs.
+setInterval(reload, 30000);
 addEventListener('resize', () => { measure(); rebuild(); });

@@ -32,6 +32,8 @@ pub struct Config {
     pub tray_icons: bool,
     /// The first-run tour has been seen (finished or skipped).
     pub toured: bool,
+    /// Recent folders and files in a glass bar beside the Dock.
+    pub files_bar: bool,
 }
 
 impl Default for Config {
@@ -51,6 +53,7 @@ impl Default for Config {
             volume_popup: true,
             tray_icons: true,
             toured: false,
+            files_bar: true,
         }
     }
 }
