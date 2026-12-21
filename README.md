@@ -15,13 +15,15 @@ normal taskbar comes straight back.
 
 Built with [Tauri 2](https://tauri.app) and Rust. The glass is a WebGL shader.
 
-![Panels: the top bar, Dock and desktop cards around Blender, Calculator and Edge](docs/overview.jpg)
+![Panels: the home screen with your apps in rows, the files bar and the Dock](docs/home.jpg)
 
 | Start menu | Control Center |
 | --- | --- |
 | ![Start menu](docs/start.jpg) | ![Control Center](docs/control-center.jpg) |
 
-![Alt+Tab with live window previews](docs/alt-tab.jpg)
+| Window previews in the Dock | Alt+Tab |
+| --- | --- |
+| ![Live previews of two Edge windows above the Dock](docs/dock-previews.jpg) | ![Alt+Tab with live window previews](docs/alt-tab.jpg) |
 
 ## What's in it
 
