@@ -38,6 +38,24 @@ static FULL: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
 static SEQ: AtomicU64 = AtomicU64::new(0);
 static LAST: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 static CC: AtomicIsize = AtomicIsize::new(0);
+/// Docks that have an app window reaching under them, so they are only up
+/// because the pointer called them. Their page leaves the files bar out then.
+static COVERED: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
+
+pub fn covered(label: &str) -> bool {
+    COVERED.lock().unwrap().as_ref().and_then(|m| m.get(label).copied()).unwrap_or(false)
+}
+
+fn set_covered(app: &AppHandle, label: &str, on: bool) {
+    let changed = {
+        let mut g = COVERED.lock().unwrap();
+        let m = g.get_or_insert_with(HashMap::new);
+        m.insert(label.to_string(), on) != Some(on)
+    };
+    if changed {
+        let _ = app.emit(&format!("{label}:covered"), on);
+    }
+}
 /// Which strips hide when an app needs the room (the Control Center switches).
 static BAR_AUTO: AtomicBool = AtomicBool::new(false);
 static DOCK_AUTO: AtomicBool = AtomicBool::new(false);
@@ -205,6 +223,12 @@ fn run(app: AppHandle) {
             (c.dock_autohide, c.bar_autohide)
         };
         set_auto(bar_auto, dock_auto);
+        if !dock_auto {
+            // Fit mode: the Dock always has its own room.
+            for s in crate::strips() {
+                set_covered(&app, &s.dock, false);
+            }
+        }
         if !dock_auto && !bar_auto {
             continue;
         }
@@ -240,6 +264,7 @@ fn run(app: AppHandle) {
                 };
                 let t = timers.entry(s.dock.clone()).or_default();
                 let clear = steady(t, !filled && !frames.iter().any(|f| overlaps(*f, zone)), now);
+                set_covered(&app, &s.dock, !clear);
                 let at_edge = on && free && p.y >= m.y + m.h - 2;
                 if !shown(&s.dock) {
                     t.leave = None;

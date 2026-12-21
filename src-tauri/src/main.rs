@@ -910,6 +910,12 @@ fn edge_shown(label: String) -> bool {
     edge::shown(&label)
 }
 
+/// Whether an app window reaches under this Dock (it's only up when called).
+#[tauri::command]
+fn dock_covered(label: String) -> bool {
+    edge::covered(&label)
+}
+
 /// The Dock page reports where its glass is across its window (CSS pixels).
 #[tauri::command]
 fn dock_rect(window: WebviewWindow, x: f64, w: f64) {
@@ -1861,6 +1867,7 @@ fn main() {
             get_wallpaper,
             set_autohide,
             edge_shown,
+            dock_covered,
             dock_rect,
             dock_hold,
             set_mac_desktop,

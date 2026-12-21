@@ -2210,7 +2210,7 @@ dependencies = [
 
 [[package]]
 name = "panels"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "png 0.17.16",
  "serde",

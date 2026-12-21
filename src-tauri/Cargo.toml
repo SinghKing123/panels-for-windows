@@ -1,6 +1,6 @@
 [package]
 name = "panels"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Panels for Windows: a liquid glass desktop shell"
 

@@ -48,6 +48,18 @@ function setAway(away) {
   glass.kick(900);
   if (!away) reportRect();
 }
+/** An app reaches under the Dock: it only comes up when the pointer calls
+ * it, and then without the files bar (that belongs to the home screen). */
+let covered = await invoke('dock_covered', { label: LABEL });
+let filesReady = false; // the files bar code further down has run
+let filesSpan = null; // where the files bar was, while it is left out
+listen(`${LABEL}:covered`, (e) => {
+  covered = e.payload;
+  if (!filesReady) return;
+  // Going: let the Dock slide away first, so the bar doesn't blink off.
+  if (covered && !document.body.classList.contains('away')) setTimeout(layoutFiles, 350);
+  else layoutFiles();
+});
 setAway(!(await invoke('edge_shown', { label: LABEL })));
 listen(`${LABEL}:edge`, (e) => setAway(!e.payload));
 
@@ -59,8 +71,15 @@ function reportRect() {
   const f = $('files');
   if (f && !f.hidden) {
     const fr = f.getBoundingClientRect();
-    x = Math.min(x, fr.left);
-    right = Math.max(right, fr.right);
+    filesSpan = [fr.left, fr.right];
+  } else if (!(f && covered)) {
+    filesSpan = null;
+  }
+  // While an app covers the bottom, the files bar is left out but its place
+  // still counts, or uncovering that corner would flip it on and off.
+  if (filesSpan) {
+    x = Math.min(x, filesSpan[0]);
+    right = Math.max(right, filesSpan[1]);
   }
   invoke('dock_rect', { x, w: right - x });
 }
@@ -512,7 +531,7 @@ function layoutFiles() {
   const n = flists[fmode].length;
   const room = $('dock').getBoundingClientRect().left - 14 - 8 - (30 + 5 + 14);
   const fits = Math.floor(room / IW);
-  const show = filesOn() && floaded > 0 && fits >= 2;
+  const show = filesOn() && floaded > 0 && fits >= 2 && !covered;
   if (files.hidden !== !show) { files.hidden = !show; setTimeout(reportRect, 30); }
   if (!show) return;
   fshown = Math.min(MAX_SHOWN, fits, n);
@@ -634,5 +653,6 @@ listen('panels:config', (e) => {
 });
 new ResizeObserver(() => layoutFiles()).observe($('dock'));
 addEventListener('resize', () => layoutFiles());
+filesReady = true;
 loadRecent();
 setInterval(loadRecent, 20000);
